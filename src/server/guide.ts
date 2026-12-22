@@ -67,7 +67,7 @@ ${DRAWINGS.openSetup}
   {
     id: "two-values",
     title: "Copy two things into your setup page",
-    html: `<p>Open your private setup link. It ends with /setup?key= and a long code, and the person or AI that installed the connector has it. Paste these two there and press Save.</p>
+    html: `<p>${outside(`${PUBLIC_URL}/setup`, "Open your setup page")}, paste these two there and press Save.</p>
 <p><strong>Login URL</strong>, from the same tab:</p>${DRAWINGS.loginUrl}
 <p><strong>App secret</strong>, from the menu on the left:</p>${DRAWINGS.appSecret}
 <p>Never send the app secret to anyone or paste it into a chat. It is the key to your app.</p>`,

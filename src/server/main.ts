@@ -34,7 +34,7 @@ async function route(req: Request, server: { requestIP(req: Request): { address:
   if (path === MCP_PATH) return handleMcp(req);
 
   if (method === "GET") {
-    if (path === "/") return homePage();
+    if (path === "/") return igConfigured() ? homePage() : Response.redirect(`${PUBLIC_URL}/setup`, 302);
     if (path === "/guide") return guidePage();
     if (path === "/privacy") return privacyPage();
     if (path === "/terms") return termsPage();

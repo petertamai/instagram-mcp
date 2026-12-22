@@ -133,7 +133,7 @@ const SCENE = `<svg viewBox="0 0 300 300" aria-hidden="true"><rect width="300" h
 export function homePage(): Response {
   const setupNote = igConfigured()
     ? ""
-    : `<p class="igmcp-note">Not switched on yet. If you run this connector, open your private setup link to finish.</p>`;
+    : `<p class="igmcp-note">Not switched on yet. <a href="/setup">Finish the setup</a>.</p>`;
   return layout({
     title: SERVICE_NAME,
     scripts: ["site.js"],
@@ -192,7 +192,9 @@ export function setupPage(options: { key: string; redirectUri: string; ready: bo
     ? `<p class="igmcp-note" role="alert">${escapeHtml(error)}</p>`
     : saved
       ? `<div class="igmcp-note igmcp-note--good" role="status">Saved. Your connector is ready.</div>
-<p>Add this address in Claude, then press Connect:</p>${copy(RESOURCE_URL)}`
+<p>Add this address in Claude, then press Connect:</p>${copy(RESOURCE_URL)}${
+          key ? `<p>Keep this private link. You need it if you ever want to change these settings:</p>${copy(`${PUBLIC_URL}/setup?key=${encodeURIComponent(key)}`)}` : ""
+        }`
       : ready
         ? `<p class="igmcp-note igmcp-note--good">Everything is set up. You only need this page to change something.</p>`
         : "";
