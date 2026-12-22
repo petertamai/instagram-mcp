@@ -149,6 +149,8 @@ export async function handleAuthorize(url: URL): Promise<Response> {
         config_id: IG_CONFIG_ID,
         redirect_uri: IG_REDIRECT_URI,
         response_type: "code",
+        // Without this Meta skips the choice between Instagram and Facebook for anyone already logged in to Facebook.
+        prompt: "login",
         state: igState,
       })
     : withQuery(IG_AUTHORIZE_URL, {
