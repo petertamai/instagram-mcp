@@ -227,11 +227,11 @@ ${note}
 <p class="igmcp-small">&nbsp;</p>
 <button class="igmcp-btn" type="submit">Save</button>
 </form></li>
-<li><h2>Publish the app on Meta</h2><p>Meta asks for these addresses under App settings.</p>
+<li><h2>Publish the app on Meta</h2><p>In the menu on the left press App settings, then Basic. Paste these three addresses there:</p>
 <p class="igmcp-label">Privacy policy</p>${copy(`${PUBLIC_URL}/privacy`)}
 <p class="igmcp-label">Terms of service</p>${copy(`${PUBLIC_URL}/terms`)}
-<p class="igmcp-label">Data deletion callback</p>${copy(`${PUBLIC_URL}/meta/data-deletion`)}
-<p class="igmcp-label">Deauthorise callback</p>${copy(`${PUBLIC_URL}/meta/deauthorize`)}
+<p class="igmcp-label">User data deletion (first change the list to "Data deletion callback URL")</p>${copy(`${PUBLIC_URL}/meta/data-deletion`)}
+<p>Press Save changes at the bottom. Then press Publish in the menu on the left, and Publish again.</p>
 <p>Until Meta has reviewed the app, only people with a role on it can log in.</p></li>
 </ol>
 <p class="igmcp-small">The app secret is stored encrypted and never shown again. Keep the address of this page to yourself: anyone who has it can change these settings.</p>

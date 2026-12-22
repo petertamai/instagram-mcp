@@ -86,7 +86,17 @@ async function route(req: Request, server: { requestIP(req: Request): { address:
 
 
 try {
-  await initDatabase();
+  // A new install starts the app and the database together, so the database can be a little late.
+  for (let tries = 1; ; tries++) {
+    try {
+      await initDatabase();
+      break;
+    } catch (error) {
+      if (tries === 20) throw error;
+      log("warn", "database_not_ready", { tries, error: errorMessage(error) });
+      await Bun.sleep(3_000);
+    }
+  }
   await loadSettings();
   if (storageConfigured()) startPublisher();
   else log("warn", "uploads_off", { message: "S3_* variables are not set" });
