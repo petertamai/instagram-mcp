@@ -22,10 +22,12 @@ interface LayoutOptions {
   scripts?: Array<"compose.js" | "site.js">;
   form?: boolean;
   bare?: boolean;
+  /** The page converts video, which needs a worker and WebAssembly. */
+  media?: boolean;
   headers?: Record<string, string>;
 }
 
-export function layout({ title, body, status = 200, scripts = [], form = false, bare = false, headers = {} }: LayoutOptions): Response {
+export function layout({ title, body, status = 200, scripts = [], form = false, bare = false, media = false, headers = {} }: LayoutOptions): Response {
   const top = bare
     ? ""
     : `<header class="igmcp-top"><a href="${escapeHtml(PUBLIC_URL)}">${MARK}<span>${escapeHtml(SERVICE_NAME)}</span></a><a class="igmcp-top__guide" href="/guide">Guide</a></header>`;
@@ -48,7 +50,8 @@ ${scripts.map((name) => `<script type="module" src="${assetUrl(name)}"></script>
   const csp = [
     "default-src 'none'",
     "style-src 'self'",
-    "script-src 'self'",
+    `script-src 'self'${media ? " 'wasm-unsafe-eval'" : ""}`,
+    `worker-src ${media ? "blob:" : "'none'"}`,
     "font-src 'self'",
     "connect-src 'self'",
     "img-src 'self' blob: data:",
@@ -175,10 +178,11 @@ ${setupNote}
 /* The post page */
 
 export function composePage(options: { link: string; username: string; state: unknown }): Response {
-  const data = JSON.stringify({ base: `/p/${options.link}`, username: options.username, max_days: MAX_SCHEDULE_DAYS, emoji: assetUrl("emoji.txt"), post: options.state });
+  const data = JSON.stringify({ base: `/p/${options.link}`, username: options.username, max_days: MAX_SCHEDULE_DAYS, emoji: assetUrl("emoji.txt"), convert: assetUrl("convert.js"), convert_aac: assetUrl("convert-aac.js"), post: options.state });
   return layout({
     title: "Your post",
     bare: true,
+    media: true,
     scripts: ["compose.js"],
     body: `<div id="app" data-boot="${escapeHtml(data)}"><noscript>${stage("<h1>Please turn on JavaScript</h1><p class=\"igmcp-lead\">This page needs it to upload your photos.</p>")}</noscript></div>`,
   });

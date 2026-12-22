@@ -1,8 +1,8 @@
 // instagram-mcp/src/web/compose.client.ts
 // The post page: add photos or a video, write the caption, choose when, press one button.
 import { type Emoji, type EmojiGroup, findEmoji, loadEmoji, popular } from "./emoji";
-import { loadImage, MediaProblem, prepare, toJpeg } from "./media";
-import { alone, ApiError, deliver, keep, type Kept, passing, pause, release, stayAwake, unfinished } from "./upload";
+import { fastStart, loadImage, MediaProblem, prepare, toJpeg } from "./media";
+import { alone, ApiError, deliver, keep, type Kept, passing, pause, recall, release, stayAwake, unfinished } from "./upload";
 import { SCENE, minutesOf, paintSky, clock, openPicker, sayDay, tomorrowAtNine, zone } from "./picker";
 
 type Status = "draft" | "queued" | "scheduled" | "working" | "posted" | "failed";
@@ -14,6 +14,8 @@ interface ServerPost {
 }
 interface Item {
   key: number; id: string; kind: "photo" | "video"; width: number; height: number; duration: number; src: string; progress: number;
+  /** How far the video is with being made to fit, from 0 to 1. */
+  making?: number;
   /** Calls off an upload that is still running. */
   off?: AbortController;
 }
@@ -22,7 +24,7 @@ const CAPTION_MAX = 2200;
 const MAX_ITEMS = 20;
 const STORY = 9 / 16;
 const app = document.getElementById("app")!;
-const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; max_days: number; emoji: string; post: ServerPost };
+const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; max_days: number; emoji: string; convert: string; convert_aac: string; post: ServerPost };
 let post = boot.post;
 /** What was typed or chosen while the server could not be reached. */
 const NOTE = `igmcp-${post.id}`;
@@ -440,9 +442,7 @@ async function addFiles(files: File[]): Promise<void> {
         drawMedia();
         if (format === "post" && items.length === 1 && item.kind === "video") setFormat("reel", "One video on its own is a Reel, so we picked that.");
         else if (format === "reel" && (items.length > 1 || item.kind === "photo")) setFormat("post", "That makes a Post, so we picked that.");
-        const { id, kind, width, height, duration } = item;
-        void keep({ id, post: post.id, blob: ready.blob, type: ready.type, kind, width, height, duration });
-        upload(item, ready.blob, ready.type);
+        upload(item, ready.blob, ready.type, keepCopy(item, ready.blob, ready.type));
       } catch (err) {
         say(err instanceof MediaProblem ? err.message : "This file could not be added. Try another one.");
       } finally {
@@ -454,13 +454,85 @@ async function addFiles(files: File[]): Promise<void> {
   await queue;
 }
 
-function upload(item: Item, blob: Blob, type: string): void {
+function keepCopy({ id, kind, width, height, duration }: Item, blob: Blob, type: string): Promise<boolean> {
+  return keep({ id, post: post.id, blob, type, kind, width, height, duration });
+}
+
+/** The converter is a big file, so it comes only with the first video. */
+async function converter(signal: AbortSignal): Promise<typeof import("./convert")> {
+  const sound = { codec: "mp4a.40.2", numberOfChannels: 2, sampleRate: 48_000, bitrate: 128_000 };
+  const able = typeof AudioEncoder !== "undefined" && (await AudioEncoder.isConfigSupported(sound).then((it) => it.supported, () => false));
+  for (let failures = 0; ; failures++) {
+    try {
+      // Some browsers remember a failed address, so every try has its own.
+      const made = (await import(`${able ? boot.convert : boot.convert_aac}${failures ? `&try=${failures}` : ""}`)) as typeof import("./convert");
+      wait(false);
+      return made;
+    } catch (err) {
+      if (signal.aborted || (navigator.onLine && failures > 8)) throw err;
+      wait(true);
+      await pause(failures, signal);
+    }
+  }
+}
+
+/** Gives back a video Instagram takes: the same one when it is fine, otherwise a smaller MP4 made here. */
+async function fit(item: Item, blob: Blob, signal: AbortSignal): Promise<Blob> {
+  const { check, convert } = await converter(signal);
+  const plan = await check(blob);
+  if (!plan) return fastStart(blob);
+  try {
+    for (let failures = 0; !signal.aborted; failures++) {
+      item.making = 0;
+      refresh();
+      try {
+        const made = await convert(blob, plan, signal, (done) => {
+          item.making = done;
+          marks();
+          refresh();
+        });
+        if (!made) break;
+        [item.width, item.height] = [plan.width, plan.height];
+        return made;
+      } catch (err) {
+        if (signal.aborted || failures === 3) throw err;
+        // Phones take the video chip away from a page in the background. Start again when the page is back.
+        do await pause(failures, signal);
+        while (document.visibilityState === "hidden" && !signal.aborted);
+      }
+    }
+  } catch (err) {
+    if (!signal.aborted) console.error(err);
+  } finally {
+    item.making = undefined;
+  }
+  throw new MediaProblem("This browser can't get this video ready. Open this page in Chrome or Safari and add it there.");
+}
+
+function upload(item: Item, blob: Blob, type: string, copied?: Promise<boolean>): void {
   const { signal } = (item.off = new AbortController());
   line = line.then(async () => {
     if (signal.aborted) return;
     try {
       stayAwake(true);
       await alone(item.id, async () => {
+        if (!copied) {
+          // Goes on after a reload. Another tab may have finished it, or made it smaller, while this one waited.
+          if ((await insist<ServerPost>("state", "GET", undefined, signal)).media.some((media) => media.id === item.id && media.ready)) return;
+          const copy = await recall(item.id);
+          if (copy) ({ blob, type } = copy);
+        }
+        if (item.kind === "video") {
+          const fitting = await fit(item, blob, signal);
+          if (signal.aborted) return;
+          if (fitting !== blob) {
+            await copied;
+            if (fitting.type === "video/mp4") type = "video/mp4";
+            blob = fitting;
+            // The copy has to be the file that is sent: a reload goes on from its bytes.
+            if (!(await keepCopy(item, blob, type))) await release(item.id);
+          }
+        }
         await insist("media", "POST", {
           id: item.id, kind: item.kind, type, size: blob.size, width: item.width, height: item.height, duration: item.duration || undefined,
         }, signal);
@@ -489,8 +561,9 @@ function upload(item: Item, blob: Blob, type: string): void {
       marks();
     } catch (err) {
       if (signal.aborted) return;
+      console.error(err);
       drop(item);
-      say(err instanceof ApiError ? err.message : "This file could not be added. Try another one.");
+      say(err instanceof ApiError || err instanceof MediaProblem ? err.message : "This file could not be added. Try another one.");
       discard(item);
       return;
     } finally {
@@ -730,7 +803,7 @@ function drawTiles(): void {
     }),
   );
   el.tiles.hidden = !choices.length;
-  el.asIs.textContent = choices.length ? cutOff(photo!) : "Your video goes out exactly as it is. Videos filmed upright fill the whole screen.";
+  el.asIs.textContent = choices.length ? cutOff(photo!) : "Your whole video goes out, nothing is cut off. Videos filmed upright fill the whole screen.";
 }
 
 /** Says in words what the chosen shape does to this photo. */
@@ -776,7 +849,7 @@ function marks(): void {
     const button = el.strip.children[index] as HTMLElement | undefined;
     if (!button) return;
     button.setAttribute("aria-current", String(index === current));
-    button.querySelector("i")!.style.width = item.progress < 1 ? `${Math.max(6, item.progress * 100)}%` : "0";
+    button.querySelector("i")!.style.width = item.progress < 1 ? `${Math.max(6, (item.making ?? item.progress) * 100)}%` : "0";
   });
   el.count.textContent = `${current + 1} / ${items.length}`;
   el.count.hidden = items.length < 2;
@@ -997,6 +1070,7 @@ function refresh(): void {
   el.hour.textContent = later ? `${clock(at)}, ${zone()}` : "When you press Post";
   const go = $<HTMLButtonElement>("go");
   const uploading = items.find((item) => item.progress < 1);
+  const making = items.find((item) => item.making !== undefined);
   const locked = reason === LOCKED;
   go.disabled = !locked && (busy || sending || Boolean(uploading));
   // A computer has room for the whole sentence. In the bar on a phone the time already stands beside the button.
@@ -1010,6 +1084,7 @@ function refresh(): void {
   if (locked) label("Type your password", "Password");
   else if (waiting) label("Waiting for internet", "Waiting");
   else if (busy) label("One moment", "Wait");
+  else if (making) label(`Getting it ready ${Math.round(making.making! * 100)}%`, `Wait ${Math.round(making.making! * 100)}%`);
   else if (uploading) {
     const done = items.reduce((sum, item) => sum + item.progress, 0) / items.length;
     label(`Uploading ${Math.round(done * 100)}%`, `${Math.round(done * 100)}%`);
@@ -1207,18 +1282,24 @@ const add = (from: Omit<ServerMedia, "ready" | "size">, src: string, progress: n
   return item;
 };
 // Files that were on their way when the page closed go on from the copies kept in this browser.
-const kept = open ? await unfinished(post.id) : [];
+const { mine: kept, gone: missing } = open ? await unfinished(post.id) : { mine: [], gone: [] };
+// The page before a reload may have finished a file after this page was made: then its copy is gone, but the file is there.
+if (post.media.some((media) => !media.ready && !kept.some((copy) => copy.id === media.id))) {
+  post.media = await api<ServerPost>("state").then((now) => now.media, () => post.media);
+}
 const again: Array<[Item, Kept]> = [];
-let lost = 0;
+const lostIds = new Set(missing);
 for (const media of post.media) {
   const copy = kept.find((one) => one.id === media.id && one.blob.size === media.size);
   if (media.ready) add(media, `${boot.base}/media/${media.id}`, 1);
   else if (copy) again.push([add(media, URL.createObjectURL(copy.blob), 0), copy]);
-  else lost++;
+  else lostIds.add(media.id);
+  if (media.ready) lostIds.delete(media.id);
 }
 for (const copy of kept) {
   if (!post.media.some((media) => media.id === copy.id)) again.push([add(copy, URL.createObjectURL(copy.blob), 0), copy]);
 }
+const lost = lostIds.size;
 if (open) {
   mountEditor();
   if (lost) say(lost === 1 ? "One file did not finish uploading. Add it again." : `${lost} files did not finish uploading. Add them again.`);

@@ -146,11 +146,11 @@ export async function fastStart(file: Blob): Promise<Blob> {
 
 const VIDEO_NAME = /\.(mp4|m4v|mov)$/i;
 
+/** Only looks at the video. What Instagram would not take is changed in convert.ts, right before the upload. */
 async function prepareVideo(file: File): Promise<Prepared> {
   if (!/^video\/(mp4|quicktime|x-m4v)$/.test(file.type) && !VIDEO_NAME.test(file.name)) {
     throw new MediaProblem("This kind of video is not supported. Use an MP4 or MOV.");
   }
-  if (file.size > 300 * 1024 * 1024) throw new MediaProblem("This video is too big. The limit is 300 MB.");
   const video = document.createElement("video");
   video.preload = "metadata";
   video.muted = true;
@@ -163,12 +163,9 @@ async function prepareVideo(file: File): Promise<Prepared> {
     }
     if (video.duration < 3) throw new MediaProblem("This video is too short. It needs at least 3 seconds.");
     if (video.duration > 900) throw new MediaProblem("This video is too long. The limit is 15 minutes.");
-    if (video.videoWidth > 1920) {
-      throw new MediaProblem("This video is too large for Instagram. Save it as 1080p and add it again.");
-    }
     return {
       kind: "video",
-      blob: await fastStart(file),
+      blob: file,
       type: file.type === "video/quicktime" || /\.mov$/i.test(file.name) ? "video/quicktime" : "video/mp4",
       width: video.videoWidth,
       height: video.videoHeight,

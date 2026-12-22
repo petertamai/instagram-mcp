@@ -13,6 +13,8 @@ async function bundle(entry: string, target: "browser" | "bun", name: string): P
 
 await bundle("src/web/site.client.ts", "browser", "site.txt");
 await bundle("src/web/compose.client.ts", "browser", "compose.txt");
+await bundle("src/web/convert.ts", "browser", "convert.txt");
+await bundle("src/web/convert-aac.ts", "browser", "convert-aac.txt");
 for (const font of ["nunito-latin", "nunito-latin-ext"]) {
   const bytes = await Bun.file(`${root}src/web/${font}.woff2`).arrayBuffer();
   await Bun.write(`${root}dist/${font}.txt`, Buffer.from(bytes).toString("base64"));

@@ -40,7 +40,7 @@ async function route(req: Request, server: { requestIP(req: Request): { address:
     if (path === "/privacy") return privacyPage();
     if (path === "/terms") return termsPage();
     if (path.startsWith("/assets/")) {
-      const asset = serveAsset(path.slice(8));
+      const asset = serveAsset(path.slice(8), req);
       if (asset) return asset;
     }
     if (path === "/deletion-status") return handleDeletionStatus(url);

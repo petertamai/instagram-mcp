@@ -205,23 +205,33 @@ function store<T>(mode: IDBTransactionMode, job: (files: IDBObjectStore) => IDBR
 }
 
 /** Best effort: without room for the copy the upload still works, only a reload would need the file again. */
-export const keep = (file: Omit<Kept, "at">): Promise<unknown> =>
-  store("readwrite", (files) => files.put({ ...file, at: Date.now() } satisfies Kept)).catch(() => undefined);
+export async function keep(file: Omit<Kept, "at">): Promise<boolean> {
+  const copy: Kept = { ...file, at: Date.now() };
+  // Writing a big video takes seconds. A line without the file comes first, so a reload in between can say what is missing.
+  await store("readwrite", (files) => files.add({ ...copy, blob: undefined })).catch(() => undefined);
+  return store("readwrite", (files) => files.put(copy)).then(() => true, () => false);
+}
 export const release = (id: string): Promise<unknown> => store("readwrite", (files) => files.delete(id)).catch(() => undefined);
 async function everything(): Promise<Kept[]> {
   const slow = new Promise<Kept[]>((resolve) => setTimeout(resolve, 4_000, []));
   return Promise.race([store<Kept[]>("readonly", (files) => files.getAll()).catch(() => []), slow]);
 }
-const recall = async (id: string): Promise<Kept | undefined> => {
+export const recall = async (id: string): Promise<Kept | undefined> => {
   const kept = (await everything()).find((file) => file.id === id);
-  return kept && (await readable(kept.blob)) ? kept : undefined;
+  return kept?.blob && (await readable(kept.blob)) ? kept : undefined;
 };
-/** The files of one post that were still on their way, oldest first. Copies nobody came back to are deleted. */
-export async function unfinished(post: string): Promise<Kept[]> {
+/** The files of one post that were still on their way, oldest first, and the ids of those without a copy. Copies nobody came back to are deleted. */
+export async function unfinished(post: string): Promise<{ mine: Kept[]; gone: string[] }> {
   const mine: Kept[] = [];
+  const gone: string[] = [];
   for (const kept of (await everything()).sort((a, b) => a.at - b.at)) {
     if (Date.now() - kept.at > KEEP_MS) void release(kept.id);
-    else if (kept.post === post && (await readable(kept.blob))) mine.push(kept);
+    else if (kept.post !== post) continue;
+    else if (kept.blob && (await readable(kept.blob))) mine.push(kept);
+    else {
+      gone.push(kept.id);
+      void release(kept.id);
+    }
   }
-  return mine;
+  return { mine, gone };
 }

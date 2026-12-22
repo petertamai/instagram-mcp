@@ -255,7 +255,7 @@ async function addMedia(post: PostRow, body: Record<string, unknown>): Promise<R
   const duration = kind === "video" ? num("duration", 100_000) : null;
   if (duration !== null && duration < 3) throw new PostError("This video is too short. It needs at least 3 seconds.");
   if (duration !== null && duration > 900) throw new PostError("This video is too long. The limit is 15 minutes.");
-  if (kind === "video" && width > 1920) throw new PostError("This video is too large for Instagram. Save it as 1080p and add it again.");
+  if (kind === "video" && width > 1920) throw new PostError("This video could not be made to fit. Reload the page and add it again.");
   const contentType = kind === "photo" ? "image/jpeg" : body.type === "video/quicktime" ? "video/quicktime" : "video/mp4";
   // The page picks the id, so asking again after a lost answer finds the same file instead of making a second one.
   const id = typeof body.id === "string" && /^[A-Za-z0-9_-]{16}$/.test(body.id) ? body.id : randomToken(12);

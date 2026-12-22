@@ -42,6 +42,6 @@ A new Meta app works for the Instagram accounts of people who have a role on it.
 - Uploads survive a bad connection: they wait, continue from the last byte that arrived and go on after a reload or a restart ([tus](https://tus.io) protocol).
 - A post link opens one post and nothing else. Without the password it opens nothing.
 - Photos and videos are deleted from the bucket after posting. Unfinished drafts are deleted after 7 days.
-- Limits come from Instagram: 20 items a post, video from 3 seconds to 15 minutes, up to 300 MB and 1920 pixels wide.
+- Limits come from Instagram: 20 items a post, video from 3 seconds to 15 minutes. Videos Instagram would refuse, such as 4K from a phone, are made to fit in your browser before the upload ([Mediabunny](https://mediabunny.dev)).
 - Private messages: Instagram allows one per comment within 7 days, and answers within 24 hours of a person's last message. Claude shows the names and the text first and sends after a yes. Turn on "Allow access to messages" in the Instagram app first. Meta may ask for an app review before messages work with people who have no role on your app.
 - This project is not made or endorsed by Meta, Instagram or Anthropic.

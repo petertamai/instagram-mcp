@@ -265,7 +265,7 @@ export const TOOLS: ToolDef[] = [
     name: "list_comments",
     title: "List comments on a post",
     description:
-      "List the top-level comments on a post, newest first. comments_count is Instagram's own total including replies. Instagram often returns fewer comments than that, so never tell the user you saw everybody when the numbers differ.",
+      "List the top-level comments on a post, newest first. comments_count is how many top-level comments Instagram itself counts, without replies. Compare it with the number of comments on all pages: Instagram may return fewer, and then never tell the user you saw everybody.",
     inputSchema: obj(
       {
         media_id: { type: "string", description: "The post ID from list_media." },
