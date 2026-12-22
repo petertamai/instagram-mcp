@@ -9,7 +9,8 @@ import { sql, trashMedia } from "./db";
 import { HttpError, json, readBody, SECURITY_HEADERS } from "./http";
 import { graph, instagramTokenFor, type IgUser } from "./instagram";
 import { errorMessage, log } from "./log";
-import { abortMultipart, finishMultipart, getObject, presignedUrl, putObject, putPart, startMultipart } from "./storage";
+import { abortMultipart, getObject, presignedUrl, putObject, startMultipart } from "./storage";
+import { finishUpload, forgetUpload, inTurn, receiveBytes, uploadState } from "./uploads";
 
 export type PostStatus = "draft" | "queued" | "scheduled" | "working" | "posted" | "failed";
 const SHAPES = ["auto", "portrait", "square", "wide"] as const;
@@ -129,6 +130,7 @@ export function publicPost(post: PostRow, media: MediaRow[]) {
       height: item.height,
       duration: item.duration,
       ready: item.ready,
+      size: Number(item.size),
     })),
   };
 }
@@ -214,8 +216,6 @@ async function readBytes(req: Request, max: number): Promise<Uint8Array> {
 }
 
 const isJpeg = (b: Uint8Array): boolean => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
-const isVideo = (b: Uint8Array): boolean =>
-  ["ftyp", "moov", "mdat", "wide", "free", "skip"].includes(String.fromCharCode(...b.slice(4, 8)));
 
 const avatars = new Map<string, { at: number; type: string; body: ArrayBuffer }>();
 
@@ -257,7 +257,13 @@ async function addMedia(post: PostRow, body: Record<string, unknown>): Promise<R
   if (duration !== null && duration > 900) throw new PostError("This video is too long. The limit is 15 minutes.");
   if (kind === "video" && width > 1920) throw new PostError("This video is too large for Instagram. Save it as 1080p and add it again.");
   const contentType = kind === "photo" ? "image/jpeg" : body.type === "video/quicktime" ? "video/quicktime" : "video/mp4";
-  const id = randomToken(12);
+  // The page picks the id, so asking again after a lost answer finds the same file instead of making a second one.
+  const id = typeof body.id === "string" && /^[A-Za-z0-9_-]{16}$/.test(body.id) ? body.id : randomToken(12);
+  const known = (await sql`select post_id, size from post_media where id = ${id}`) as Array<{ post_id: string; size: string }>;
+  if (known[0]) {
+    if (known[0].post_id !== post.id || Number(known[0].size) !== size) throw new PostError("This file could not be added. Try again.");
+    return json({ id });
+  }
   const key = `posts/${post.id}/${id}.${kind === "photo" ? "jpg" : contentType === "video/mp4" ? "mp4" : "mov"}`;
   const uploadId = size > PART_BYTES ? await startMultipart(key, contentType) : null;
   const rows = (await sql`
@@ -269,48 +275,11 @@ async function addMedia(post: PostRow, body: Record<string, unknown>): Promise<R
     if (uploadId) await abortMultipart(key, uploadId).catch(() => undefined);
     throw new PostError(`A post can hold ${MAX_ITEMS} photos and videos.`);
   }
-  return json({ id, part_bytes: PART_BYTES }, 201);
-}
-
-async function receivePart(item: MediaRow, part: number, req: Request): Promise<Response> {
-  if (item.ready) return json({ ok: true });
-  const total = Math.ceil(Number(item.size) / PART_BYTES);
-  if (part < 1 || part > total) throw new PostError("Unexpected part");
-  const expected = part === total ? Number(item.size) - PART_BYTES * (total - 1) : PART_BYTES;
-  const bytes = await readBytes(req, PART_BYTES);
-  if (bytes.length !== expected) throw new PostError("Part of the file is missing. Try again.");
-  if (part === 1 && !(item.kind === "photo" ? isJpeg(bytes) : isVideo(bytes))) {
-    throw new PostError(item.kind === "photo" ? "This is not a photo" : "This is not an MP4 or MOV video");
-  }
-  if (!item.upload_id) {
-    await putObject(item.object_key, bytes, item.content_type);
-    await sql`update post_media set ready = true where id = ${item.id}`;
-    return json({ ok: true, ready: true });
-  }
-  const etag = await putPart(item.object_key, item.upload_id, part, bytes);
-  await sql`
-    update post_media set parts = (parts::jsonb || jsonb_build_object(${String(part)}::text, ${etag}::text))::text
-    where id = ${item.id}`;
-  return json({ ok: true });
-}
-
-async function finishMedia(item: MediaRow): Promise<Response> {
-  if (item.ready) return json({ ok: true });
-  if (!item.upload_id) throw new PostError("The file has not arrived yet");
-  const parts = JSON.parse(item.parts) as Record<string, string>;
-  const total = Math.ceil(Number(item.size) / PART_BYTES);
-  const etags: string[] = [];
-  for (let i = 1; i <= total; i++) {
-    const etag = parts[String(i)];
-    if (!etag) throw new PostError("Part of the file is missing. Try again.");
-    etags.push(etag);
-  }
-  await finishMultipart(item.object_key, item.upload_id, etags);
-  await sql`update post_media set ready = true, upload_id = null where id = ${item.id}`;
-  return json({ ok: true });
+  return json({ id }, 201);
 }
 
 async function removeMedia(item: MediaRow): Promise<Response> {
+  forgetUpload(item.id);
   if (item.upload_id) await abortMultipart(item.object_key, item.upload_id).catch(() => undefined);
   for (const key of [item.object_key, item.final_key]) {
     if (key) await sql`insert into media_trash (object_key) values (${key}) on conflict (object_key) do nothing`;
@@ -335,7 +304,7 @@ async function viewMedia(item: MediaRow): Promise<Response> {
 }
 
 async function routePost(req: Request, post: PostRow, path: string[]): Promise<Response> {
-  const [first = "", id = "", action = "", part = ""] = path;
+  const [first = "", id = "", action = ""] = path;
   const method = req.method;
   if (method === "GET" && first === "state") return json(publicPost(post, await mediaOf(post.id)));
   if (method === "GET" && first === "avatar") return avatar(post);
@@ -375,16 +344,27 @@ async function routePost(req: Request, post: PostRow, path: string[]): Promise<R
     const when = typeof body.when === "string" ? checkTime(body.when) : null;
     const shape = SHAPES.find((name) => name === body.shape) ?? "auto";
     const format = FORMATS.find((name) => name === body.format) ?? "post";
+    // What the person sees is what goes out: a file that never finished, or was left by another page, is dropped.
+    if (Array.isArray(body.ids) && body.ids.length) {
+      for (const item of await mediaOf(post.id)) if (!body.ids.includes(item.id)) await removeMedia(item);
+    }
     await sql`update posts set caption = ${caption}, shape = ${shape}, format = ${format} where id = ${post.id}`;
     await queuePost({ ...post, caption, format }, when);
     return json({ ok: true, undo_ms: when ? null : UNDO_MS });
   }
-  if (method === "POST" && first === "media" && !id) return addMedia(post, await readJson(req));
+  if (method === "POST" && first === "media" && !id) {
+    const body = await readJson(req);
+    return inTurn(`new:${String(body.id)}`, () => addMedia(post, body));
+  }
   if (first === "media" && id) {
     const item = (await mediaOf(post.id)).find((row) => row.id === id);
     if (!item) return fail("That file is no longer here", 404);
-    if (method === "PUT" && action === "part") return receivePart(item, Number(part), req);
-    if (method === "POST" && action === "done") return finishMedia(item);
+    if (method === "HEAD" && action === "bytes") return uploadState(id);
+    if (method === "PATCH" && action === "bytes") return receiveBytes(id, req);
+    if (method === "POST" && action === "done") {
+      await finishUpload(id);
+      return json({ ok: true });
+    }
     if (method === "POST" && action === "remove") return removeMedia(item);
     if (method === "PUT" && action === "final" && item.kind === "photo") {
       const bytes = await readBytes(req, MAX_PHOTO_BYTES);

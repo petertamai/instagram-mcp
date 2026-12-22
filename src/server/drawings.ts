@@ -86,7 +86,7 @@ ${tap(2, row("Account type and tools", "›"))}${tap(3, row("Switch to professio
     DEV,
     `${title("1. Configure your app")}<span>${tap(1, btn("Create configuration"))}</span>
 ${row("<strong>Your configuration</strong>", tap(2, btn("Preview")))}
-${row("☑ &nbsp;instagram_basic")}${row("☑ &nbsp;instagram_content_publish")}${row("☑ &nbsp;instagram_manage_comments")}
+${row("☑ &nbsp;instagram_basic")}${row("☑ &nbsp;instagram_content_publish")}${row("☑ &nbsp;instagram_manage_comments")}${row("☑ &nbsp;instagram_manage_messages")}
 <span class="igmcp-d-end">${tap(3, btn("Edit permissions"))}</span>${tap(4, row("☑ &nbsp;<strong>instagram_manage_insights</strong>"))}`,
   ),
   redirect: browser(

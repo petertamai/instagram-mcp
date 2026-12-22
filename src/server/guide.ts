@@ -119,6 +119,7 @@ const PROBLEMS: Array<[string, string]> = [
   ["It asks for a password", "It is the one you chose on the setup page. Each browser asks once and remembers it for a year. Forgot it? The password page shows how to choose a new one."],
   ["Meta shows a redirect or URL error", "The redirect address is missing or has a typo. Copy it again from this guide, paste it and press Save."],
   ["Setup says the app secret does not belong to the app", "The Login URL and the App secret came from two different apps. Copy both again from the same one."],
+  ["Claude cannot read or send my messages", "In the Instagram app, open the settings for messages and turn on Allow access to messages. If it still does not work, disconnect the connector in Claude and connect it again. Meta may also have to review your app before it can message people who have no role on it."],
   ["Someone else cannot log in", "Until Meta has reviewed the app, only people with a role on it can log in. Each person can make their own app with this guide, or the owner can ask Meta for App Review."],
   ["Claude does not offer me a link", "Disconnect the connector in Claude, connect it again and start a new chat."],
 ];

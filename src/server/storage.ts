@@ -97,6 +97,10 @@ export async function getObject(key: string): Promise<Response> {
   return call("GET", key);
 }
 
+export async function objectSize(key: string): Promise<number> {
+  return Number((await call("HEAD", key)).headers.get("content-length") ?? "-1");
+}
+
 export async function deleteObject(key: string): Promise<void> {
   await call("DELETE", key);
 }

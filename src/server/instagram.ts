@@ -67,14 +67,17 @@ export interface Api {
 
 export const API_VERSION_PREFIX = IG_API_VERSION ? `${IG_API_VERSION}/` : "";
 
-export async function graph(api: Api, method: "GET" | "POST" | "DELETE", path: string, params: Params = {}): Promise<any> {
+export async function graph(api: Api, method: "GET" | "POST" | "DELETE", path: string, params: Params = {}, payload?: object): Promise<any> {
   const host = api.mode === "unified" ? FB_GRAPH_URL : IG_GRAPH_URL;
   const base = `${host}/${API_VERSION_PREFIX}${path.replace(/^\/+/, "")}`;
   const cleaned = cleanParams(params);
   const headers: Record<string, string> = { authorization: `Bearer ${api.token}`, accept: "application/json" };
   let url = base;
   let body: string | undefined;
-  if (method === "POST") {
+  if (payload) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(payload);
+  } else if (method === "POST") {
     headers["content-type"] = "application/x-www-form-urlencoded";
     body = new URLSearchParams(cleaned).toString();
   } else if (Object.keys(cleaned).length) {

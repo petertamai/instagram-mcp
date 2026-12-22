@@ -9,5 +9,11 @@
     "start": "bun dist/server.js",
     "check": "tsc -p tsconfig.json"
   },
-  "devDependencies": { "@types/bun": "1.3.0", "typescript": "5.9.3" }
+  "devDependencies": {
+    "@types/bun": "1.3.0",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "tus-js-client": "4.3.1"
+  }
 }

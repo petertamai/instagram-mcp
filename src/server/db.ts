@@ -130,6 +130,24 @@ export async function initDatabase(): Promise<void> {
       created_at timestamptz not null default now()
     )`;
   await sql`create index if not exists post_media_post_idx on post_media (post_id, position)`;
+  // One row per person per post: the unique key is what stops a second private message.
+  await sql`
+    create table if not exists private_replies (
+      id text primary key,
+      ig_user_id text not null,
+      media_id text not null,
+      person text not null,
+      comment_id text not null,
+      username text,
+      message text not null,
+      batch_id text not null,
+      status text not null default 'ready' check (status in ('ready', 'sending', 'sent', 'failed', 'unknown')),
+      error text,
+      expires_at timestamptz not null,
+      updated_at timestamptz not null default now(),
+      unique (ig_user_id, media_id, person)
+    )`;
+  await sql`create index if not exists private_replies_batch_idx on private_replies (batch_id)`;
   await sql`
     create table if not exists media_trash (
       object_key text primary key,
@@ -172,6 +190,7 @@ export async function purgeExpired(): Promise<void> {
     await sql`delete from oauth_codes where expires_at < now()`;
     await sql`delete from oauth_tokens where expires_at < now()`;
     await sql`delete from pending_logins where expires_at < now()`;
+    await sql`delete from private_replies where expires_at < now() - interval '30 days'`;
   } catch (err) {
     log("warn", "purge_failed", { message: errorMessage(err) });
   }
@@ -185,6 +204,7 @@ export async function deleteUserData(id: string): Promise<number> {
   for (const user of users) {
     await sql`delete from oauth_tokens where ig_user_id = ${user.ig_user_id}`;
     await sql`delete from oauth_codes where ig_user_id = ${user.ig_user_id}`;
+    await sql`delete from private_replies where ig_user_id = ${user.ig_user_id}`;
     const posts = (await sql`select id from posts where ig_user_id = ${user.ig_user_id}`) as Array<{ id: string }>;
     for (const post of posts) await trashMedia(post.id);
     await sql`delete from posts where ig_user_id = ${user.ig_user_id}`;

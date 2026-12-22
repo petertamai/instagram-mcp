@@ -1,18 +1,21 @@
 // instagram-mcp/src/web/compose.client.ts
 // The post page: add photos or a video, write the caption, choose when, press one button.
 import { type Emoji, type EmojiGroup, findEmoji, loadEmoji, popular } from "./emoji";
-import { loadImage, MediaProblem, prepare, toJpeg, type Prepared } from "./media";
+import { loadImage, MediaProblem, prepare, toJpeg } from "./media";
+import { alone, ApiError, deliver, keep, type Kept, passing, pause, release, stayAwake, unfinished } from "./upload";
 import { SCENE, minutesOf, paintSky, clock, openPicker, sayDay, tomorrowAtNine, zone } from "./picker";
 
 type Status = "draft" | "queued" | "scheduled" | "working" | "posted" | "failed";
 type Shape = "auto" | "portrait" | "square" | "wide";
 type Format = "post" | "reel" | "story";
-interface ServerMedia { id: string; kind: "photo" | "video"; width: number; height: number; duration: number | null; ready: boolean }
+interface ServerMedia { id: string; kind: "photo" | "video"; width: number; height: number; duration: number | null; ready: boolean; size: number }
 interface ServerPost {
-  status: Status; caption: string; shape: Shape; format: Format; publish_at: string | null; error: string | null; permalink: string | null; media: ServerMedia[];
+  id: string; status: Status; caption: string; shape: Shape; format: Format; publish_at: string | null; error: string | null; permalink: string | null; media: ServerMedia[];
 }
 interface Item {
-  key: number; id: string | null; kind: "photo" | "video"; width: number; height: number; duration: number; src: string; progress: number; removed: boolean;
+  key: number; id: string; kind: "photo" | "video"; width: number; height: number; duration: number; src: string; progress: number;
+  /** Calls off an upload that is still running. */
+  off?: AbortController;
 }
 
 const CAPTION_MAX = 2200;
@@ -21,6 +24,29 @@ const STORY = 9 / 16;
 const app = document.getElementById("app")!;
 const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; max_days: number; emoji: string; post: ServerPost };
 let post = boot.post;
+/** What was typed or chosen while the server could not be reached. */
+const NOTE = `igmcp-${post.id}`;
+/** Reads it, or writes it first ("" removes it). Storage can be switched off or full: then only the draft on the server counts. */
+function note(text?: string): string {
+  try {
+    if (text) localStorage.setItem(NOTE, text);
+    else if (text === "") localStorage.removeItem(NOTE);
+    return localStorage.getItem(NOTE) ?? "";
+  } catch {
+    return "";
+  }
+}
+const stateOf = (p: Pick<ServerPost, "caption" | "format" | "shape" | "publish_at">): string => JSON.stringify([p.caption, p.format, p.shape, p.publish_at]);
+/** What the server can have from this page: the last confirmed draft and everything sent since, because an answer can get lost. */
+let known = [stateOf(post)];
+if (note()) {
+  const { from, ...typed } = JSON.parse(note()) as Pick<ServerPost, "caption" | "format" | "shape" | "publish_at"> & { from: string[] };
+  // Anything else on the server was written later, somewhere else, and wins.
+  if (from.includes(known[0]!) && (post.status === "draft" || post.status === "failed")) {
+    post = { ...post, ...typed };
+    known = from;
+  } else note("");
+}
 let nextKey = 1;
 let items: Item[] = [];
 let current = 0;
@@ -38,6 +64,8 @@ let asked = later;
 let closedAt = 0;
 let busy = false;
 let sending = false;
+/** The connection is gone and something is waiting for it. */
+let waiting = false;
 let poll: ReturnType<typeof setTimeout> | undefined;
 
 const svg = (path: string): string =>
@@ -65,54 +93,55 @@ const I = {
 
 /* Talking to the server */
 
-class ApiError extends Error {}
-
-async function api<T>(path: string, method: "GET" | "POST" = "GET", body?: unknown): Promise<T> {
+async function api<T>(path: string, method: "GET" | "POST" | "PUT" = "GET", body?: unknown): Promise<T> {
   let res: Response;
+  const raw = body instanceof Blob;
   try {
     res = await fetch(`${boot.base}/${path}`, {
       method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { "content-type": raw ? "application/octet-stream" : "application/json" },
+      body: raw ? body : body === undefined ? undefined : JSON.stringify(body),
+      // Long enough for a big photo at 5 KB a second.
+      // Safari before 16 does not have it.
+      signal: AbortSignal.timeout?.(60_000 + (raw ? body.size / 5 : 0)),
     });
   } catch {
     throw new ApiError("No internet connection. Check it and try again.");
   }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new ApiError(data.error ?? "Something went wrong. Please try again.");
+  if (!res.ok) throw new ApiError(data.error ?? "Something went wrong. Please try again.", res.status);
   return data;
 }
 
-function send(path: string, blob: Blob, onProgress: (loaded: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `${boot.base}/${path}`);
-    xhr.setRequestHeader("content-type", "application/octet-stream");
-    xhr.timeout = 180_000;
-    xhr.upload.onprogress = (event) => onProgress(event.loaded);
-    xhr.onload = () => {
-      if (xhr.status < 300) return resolve();
-      let message = "";
-      try {
-        message = (JSON.parse(xhr.responseText) as { error?: string }).error ?? "";
-      } catch {
-        // Not JSON: a proxy or network page. Treated as a temporary failure below.
-      }
-      reject(xhr.status >= 400 && xhr.status < 500 && xhr.status !== 429 && message ? new ApiError(message) : new Error("retry"));
-    };
-    xhr.onerror = xhr.ontimeout = () => reject(new Error("retry"));
-    xhr.send(blob);
-  });
+const GONE = "The connection is gone. It goes on by itself when it is back.";
+const LOCKED = "Type your password to go on. Your files are kept.";
+let reason = "";
+function wait(on: boolean, status = 0): void {
+  const next = !on ? "" : status === 401 ? LOCKED : GONE;
+  if (next === reason) return;
+  if (next) say(next);
+  else if (el.said.textContent === reason) hush();
+  reason = next;
+  waiting = on;
+  refresh();
 }
 
-async function sendPatiently(path: string, blob: Blob, onProgress: (loaded: number) => void): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
+/** Asks again until the server answers. Only for requests that are safe to repeat. 502 to 504 mean that the server is away, not that it said no. */
+async function insist<T>(path: string, method: "GET" | "POST" | "PUT" = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  for (let failures = 0, faults = 0; ; failures++) {
     try {
-      return await send(path, blob, onProgress);
+      const data = await api<T>(path, method, body);
+      wait(false);
+      return data;
     } catch (err) {
-      if (err instanceof ApiError) throw err;
-      if (attempt >= 5) throw new ApiError("The upload stopped. Check your internet and add the file again.");
-      await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
+      const status = (err as ApiError).status;
+      if (signal?.aborted || status === 409 || !passing(status) || (status === 500 && ++faults > 8)) {
+        wait(false);
+        throw err;
+      }
+      wait(true, status);
+      await pause(failures, signal);
+      if (signal?.aborted) throw err;
     }
   }
 }
@@ -380,12 +409,16 @@ document.addEventListener("paste", (event) => {
   if (files.length && editing()) void addFiles(files);
 });
 addEventListener("beforeunload", (event) => {
-  if (items.some((item) => item.progress < 1)) event.preventDefault();
+  if (reason !== LOCKED && (busy || items.some((item) => item.progress < 1))) event.preventDefault();
 });
 
 /* Photos and video */
 
 let queue: Promise<void> = Promise.resolve();
+/** Files leave one after another, so on a weak connection the first one is not slowed down by the rest. */
+let line: Promise<void> = Promise.resolve();
+
+const newId = (): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))).replace(/\+/g, "-").replace(/\//g, "_");
 
 async function addFiles(files: File[]): Promise<void> {
   if (!files.length) return;
@@ -396,22 +429,22 @@ async function addFiles(files: File[]): Promise<void> {
     queue = queue.then(async () => {
       sending = true;
       refresh();
-      let item: Item | undefined;
       try {
         const ready = await prepare(file);
-        item = {
-          key: nextKey++, id: null, kind: ready.kind, width: ready.width, height: ready.height,
-          duration: ready.duration ?? 0, src: URL.createObjectURL(ready.blob), progress: 0, removed: false,
+        const item: Item = {
+          key: nextKey++, id: newId(), kind: ready.kind, width: ready.width, height: ready.height,
+          duration: ready.duration ?? 0, src: URL.createObjectURL(ready.blob), progress: 0,
         };
         items.push(item);
         if (items.length === 1) pickShape();
         drawMedia();
         if (format === "post" && items.length === 1 && item.kind === "video") setFormat("reel", "One video on its own is a Reel, so we picked that.");
         else if (format === "reel" && (items.length > 1 || item.kind === "photo")) setFormat("post", "That makes a Post, so we picked that.");
-        await upload(item, ready);
+        const { id, kind, width, height, duration } = item;
+        void keep({ id, post: post.id, blob: ready.blob, type: ready.type, kind, width, height, duration });
+        upload(item, ready.blob, ready.type);
       } catch (err) {
-        if (item) drop(item);
-        say(err instanceof MediaProblem || err instanceof ApiError ? err.message : "This file could not be added. Try another one.");
+        say(err instanceof MediaProblem ? err.message : "This file could not be added. Try another one.");
       } finally {
         sending = false;
         refresh();
@@ -421,28 +454,60 @@ async function addFiles(files: File[]): Promise<void> {
   await queue;
 }
 
-async function upload(item: Item, file: Prepared): Promise<void> {
-  const made = await api<{ id: string; part_bytes: number }>("media", "POST", {
-    kind: file.kind, type: file.type, size: file.blob.size, width: file.width, height: file.height, duration: file.duration,
-  });
-  item.id = made.id;
-  const total = Math.ceil(file.blob.size / made.part_bytes);
-  for (let part = 1; part <= total; part++) {
-    if (item.removed) break;
-    const begin = (part - 1) * made.part_bytes;
-    await sendPatiently(`media/${made.id}/part/${part}`, file.blob.slice(begin, begin + made.part_bytes), (loaded) => {
-      item.progress = Math.min(0.99, (begin + loaded) / file.blob.size);
+function upload(item: Item, blob: Blob, type: string): void {
+  const { signal } = (item.off = new AbortController());
+  line = line.then(async () => {
+    if (signal.aborted) return;
+    try {
+      stayAwake(true);
+      await alone(item.id, async () => {
+        await insist("media", "POST", {
+          id: item.id, kind: item.kind, type, size: blob.size, width: item.width, height: item.height, duration: item.duration || undefined,
+        }, signal);
+        while (!signal.aborted) {
+          await deliver({
+            id: item.id, url: new URL(`${boot.base}/media/${item.id}/bytes`, location.href).href, blob, signal, onWaiting: wait,
+            onBytes: (sent) => {
+              item.progress = Math.min(0.99, Math.max(item.progress, sent / blob.size));
+              marks();
+              refresh();
+            },
+          });
+          if (signal.aborted) return;
+          try {
+            await insist(`media/${item.id}/done`, "POST", {}, signal);
+            break;
+          } catch (err) {
+            // The server restarted and lost the last piece: it says from where to go on.
+            if ((err as ApiError).status !== 409) throw err;
+          }
+        }
+      });
+      if (signal.aborted) return;
+      item.progress = 1;
+      item.off = undefined;
       marks();
+    } catch (err) {
+      if (signal.aborted) return;
+      drop(item);
+      say(err instanceof ApiError ? err.message : "This file could not be added. Try another one.");
+      discard(item);
+      return;
+    } finally {
+      wait(false);
+      stayAwake(items.some((other) => other.progress < 1));
       refresh();
-    });
-  }
-  if (item.removed) {
-    await api(`media/${made.id}/remove`, "POST", {}).catch(() => undefined);
-    return;
-  }
-  if (total > 1) await api(`media/${made.id}/done`, "POST", {});
-  item.progress = 1;
-  marks();
+    }
+    void release(item.id);
+  });
+}
+
+/** Forgets a file here and on the server. A file the server never hears about again is dropped when the post goes out. */
+function discard(item: Item): void {
+  item.off?.abort();
+  if (item.src.startsWith("blob:")) URL.revokeObjectURL(item.src);
+  void release(item.id);
+  void api(`media/${item.id}/remove`, "POST", {}).catch(() => undefined);
 }
 
 function drop(item: Item): void {
@@ -460,13 +525,12 @@ let gone: { item: Item; index: number } | null = null;
 async function remove(): Promise<void> {
   const item = items[current];
   if (!item) return;
-  await forget();
+  forget();
   const index = items.indexOf(item);
   if (index < 0) return;
-  // A file still on its way is removed by the upload itself once it notices.
   if (item.progress < 1) {
-    item.removed = true;
-    return drop(item);
+    drop(item);
+    return discard(item);
   }
   gone = { item, index };
   drop(item);
@@ -484,12 +548,10 @@ function restore(): void {
   refresh();
 }
 
-async function forget(): Promise<void> {
+function forget(): void {
   const item = gone?.item;
   gone = null;
-  if (!item) return;
-  if (item.src.startsWith("blob:")) URL.revokeObjectURL(item.src);
-  await api(`media/${item.id}/remove`, "POST", {});
+  if (item) discard(item);
 }
 
 /* Dragging the small pictures into another order, on a computer */
@@ -742,8 +804,23 @@ let saving: ReturnType<typeof setTimeout> | undefined;
 function saveNow(): void {
   clearTimeout(saving);
   saving = undefined;
-  const body = JSON.stringify({ caption: $<HTMLTextAreaElement>("text").value, format, shape: shapeToSend(), when: later && at.getTime() > Date.now() + 90_000 ? at.toISOString() : null });
-  void fetch(`${boot.base}/save`, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => undefined);
+  const typed = { caption: $<HTMLTextAreaElement>("text").value, format, shape: shapeToSend(), publish_at: later && at.getTime() > Date.now() + 90_000 ? at.toISOString() : null };
+  const state = stateOf(typed);
+  known = [...new Set([...known, state])];
+  const kept = JSON.stringify({ ...typed, from: known });
+  note(kept);
+  const { publish_at: when, ...rest } = typed;
+  const body = JSON.stringify({ ...rest, when });
+  void fetch(`${boot.base}/save`, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true })
+    .then((res) => {
+      if (passing(res.ok ? 200 : res.status)) throw new Error("again");
+      if (note() !== kept) return;
+      known = [state];
+      note("");
+    })
+    .catch(() => {
+      if (!busy && el.go.isConnected) saving ??= setTimeout(saveNow, 5_000);
+    });
 }
 function saveSoon(): void {
   clearTimeout(saving);
@@ -920,7 +997,8 @@ function refresh(): void {
   el.hour.textContent = later ? `${clock(at)}, ${zone()}` : "When you press Post";
   const go = $<HTMLButtonElement>("go");
   const uploading = items.find((item) => item.progress < 1);
-  go.disabled = busy || sending || Boolean(uploading);
+  const locked = reason === LOCKED;
+  go.disabled = !locked && (busy || sending || Boolean(uploading));
   // A computer has room for the whole sentence. In the bar on a phone the time already stands beside the button.
   const label = (long: string, short = long, icon = ""): void => {
     const [a, b] = [document.createElement("span"), document.createElement("span")];
@@ -929,7 +1007,9 @@ function refresh(): void {
     b.append(short);
     go.replaceChildren(a, b);
   };
-  if (busy) label("One moment", "Wait");
+  if (locked) label("Type your password", "Password");
+  else if (waiting) label("Waiting for internet", "Waiting");
+  else if (busy) label("One moment", "Wait");
   else if (uploading) {
     const done = items.reduce((sum, item) => sum + item.progress, 0) / items.length;
     label(`Uploading ${Math.round(done * 100)}%`, `${Math.round(done * 100)}%`);
@@ -970,7 +1050,7 @@ function say(message: string, undo = false): void {
 }
 function hush(): void {
   if (el?.alert) el.alert.hidden = true;
-  void forget().catch(() => undefined);
+  forget();
 }
 
 /* The one button */
@@ -984,6 +1064,8 @@ function askForMedia(): void {
 }
 
 async function go(): Promise<void> {
+  // The password page comes first, then this page goes on where it was.
+  if (reason === LOCKED) return location.reload();
   if (busy) return;
   hush();
   if (!items.length) return askForMedia();
@@ -996,21 +1078,25 @@ async function go(): Promise<void> {
   refresh();
   clearTimeout(saving);
   try {
-    await forget();
+    forget();
     const r = ratio();
     for (const item of items) {
       if (item.kind !== "photo") continue;
       const img = await loadImage(item.src);
       const { blob } = await toJpeg(img, r, wholePhoto(), format === "story" ? 1080 : 1440, format === "story" ? 1920 : 1800);
-      await sendPatiently(`media/${item.id}/final`, blob, () => undefined);
+      await insist(`media/${item.id}/final`, "PUT", blob);
     }
-    await api("order", "POST", { ids: items.map((item) => item.id) });
+    const ids = items.map((item) => item.id);
+    await insist("order", "POST", { ids });
     const caption = $<HTMLTextAreaElement>("text").value;
-    await api("publish", "POST", {
-      caption, format, shape: shapeToSend(), when: time?.toISOString() ?? null,
+    await insist("publish", "POST", { ids, caption, format, shape: shapeToSend(), when: time?.toISOString() ?? null }).catch(async (err: unknown) => {
+      // The first try may have worked with only its answer lost. What the server says now is what counts.
+      const now = await insist<ServerPost>("state");
+      if (now.status === "draft" || now.status === "failed") throw err;
     });
     post = { ...post, status: time ? "scheduled" : "queued", caption, publish_at: time?.toISOString() ?? null, error: null, format };
     busy = false;
+    note("");
     mountEnd();
   } catch (err) {
     busy = false;
@@ -1113,11 +1199,29 @@ async function check(): Promise<void> {
   poll = setTimeout(check, post.status === "scheduled" ? 20_000 : 2_500);
 }
 
-items = post.media
-  .filter((media) => media.ready)
-  .map((media) => ({
-    key: nextKey++, id: media.id, kind: media.kind, width: media.width, height: media.height,
-    duration: media.duration ?? 0, src: `${boot.base}/media/${media.id}`, progress: 1, removed: false,
-  }));
-if (post.status === "draft" || post.status === "failed") mountEditor();
-else mountEnd(0);
+const open = post.status === "draft" || post.status === "failed";
+const add = (from: Omit<ServerMedia, "ready" | "size">, src: string, progress: number): Item => {
+  const { id, kind, width, height } = from;
+  const item: Item = { key: nextKey++, id, kind, width, height, duration: from.duration ?? 0, src, progress };
+  items.push(item);
+  return item;
+};
+// Files that were on their way when the page closed go on from the copies kept in this browser.
+const kept = open ? await unfinished(post.id) : [];
+const again: Array<[Item, Kept]> = [];
+let lost = 0;
+for (const media of post.media) {
+  const copy = kept.find((one) => one.id === media.id && one.blob.size === media.size);
+  if (media.ready) add(media, `${boot.base}/media/${media.id}`, 1);
+  else if (copy) again.push([add(media, URL.createObjectURL(copy.blob), 0), copy]);
+  else lost++;
+}
+for (const copy of kept) {
+  if (!post.media.some((media) => media.id === copy.id)) again.push([add(copy, URL.createObjectURL(copy.blob), 0), copy]);
+}
+if (open) {
+  mountEditor();
+  if (lost) say(lost === 1 ? "One file did not finish uploading. Add it again." : `${lost} files did not finish uploading. Add them again.`);
+  for (const [item, copy] of again) upload(item, copy.blob, copy.type);
+  if (note()) saveSoon();
+} else mountEnd(0);
