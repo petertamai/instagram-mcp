@@ -1,38 +1,46 @@
 // instagram-mcp/src/server/setup.ts
 import { API_VERSION_PREFIX, httpJson } from "./instagram";
-import { FB_GRAPH_URL, IG_REDIRECT_URI, igConfigured, SETUP_KEY } from "./config";
+import { FB_GRAPH_URL, hasPassword, IG_REDIRECT_URI, igConfigured, SETUP_KEY } from "./config";
 import { encryptSecret, safeEqual } from "./crypto";
 import { loadSettings, saveSetting } from "./db";
-import { readBody } from "./http";
+import { askPassword, choosePassword, locked, sessionCookie, signedIn } from "./gate";
+import { readBody, redirect } from "./http";
 import { log } from "./log";
-import { messagePage, setupPage } from "./pages";
+import { messagePage, passwordPage, setupPage } from "./pages";
 
 const show = (key: string, result: { error?: string; saved?: boolean } = {}): Response =>
   setupPage({ key, redirectUri: IG_REDIRECT_URI, ready: igConfigured(), ...result });
 
-// A fresh install has nothing to protect yet, so its first visitor may set it up without a key.
-// ponytail: first visitor claims the install; the key is needed for every change after that.
-function setupAllowed(supplied: string): boolean {
-  return !igConfigured() || (Boolean(SETUP_KEY) && safeEqual(supplied, SETUP_KEY));
+const keyFits = (supplied: string): boolean => Boolean(SETUP_KEY) && safeEqual(supplied, SETUP_KEY);
+// A fresh install has no owner yet, so its first visitor may choose the password.
+// ponytail: first visitor claims the install; after that it takes the password or the private setup key.
+const unclaimed = (): boolean => !igConfigured() && !hasPassword();
+const setupAllowed = (req: Request, supplied: string): boolean => unclaimed() || signedIn(req) || keyFits(supplied);
+
+function refuse(req: Request, url: URL): Response {
+  if (locked(req)) return askPassword(new URL("/setup", url));
+  return messagePage("This connector is already set up", "To change something, open your private setup link. Check that you copied the whole link.", 403);
 }
 
 export async function handleSetup(req: Request, url: URL): Promise<Response> {
-  if (!SETUP_KEY && igConfigured()) {
-    return messagePage(
-      "The setup page is switched off",
-      "Whoever hosts this connector has to set the SETUP_KEY variable first, then open this page with ?key= followed by that value.",
-      404,
-    );
-  }
   if (req.method === "GET") {
     const key = url.searchParams.get("key") ?? "";
-    if (!setupAllowed(key)) return messagePage("This connector is already set up", "To change something, open your private setup link. Check that you copied the whole link.", 403);
+    if (!setupAllowed(req, key)) return refuse(req, url);
+    if (!hasPassword() || url.searchParams.has("password")) return passwordPage({ key, first: !hasPassword() });
     return show(key);
   }
 
   const form = new URLSearchParams(await readBody(req));
   const key = form.get("key") ?? "";
-  if (!setupAllowed(key)) return messagePage("This connector is already set up", "To change something, open your private setup link. Check that you copied the whole link.", 403);
+  if (!setupAllowed(req, key)) return refuse(req, url);
+
+  const password = form.get("new_password");
+  if (password !== null) {
+    const first = !hasPassword();
+    const error = await choosePassword(password, first);
+    return error ? passwordPage({ key, first, error }) : redirect("/setup", sessionCookie());
+  }
+  if (!hasPassword()) return passwordPage({ key, first: true });
 
   let appId = "";
   let configId = "";
@@ -70,8 +78,8 @@ export async function handleSetup(req: Request, url: URL): Promise<Response> {
     return show(key, { error: "Meta says this app secret does not belong to the app in the Login URL. Copy both again from the same app. Nothing was saved." });
   }
 
-  // Someone else may have finished the setup while Meta was answering.
-  if (!setupAllowed(key)) return messagePage("This connector is already set up", "To change something, open your private setup link.", 403);
+  // The password may have changed while Meta was answering.
+  if (!setupAllowed(req, key)) return refuse(req, url);
   await saveSetting("app_id", appId);
   await saveSetting("app_secret", encryptSecret(appSecret));
   await saveSetting("config_id", configId);

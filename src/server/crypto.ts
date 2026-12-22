@@ -1,5 +1,5 @@
 // instagram-mcp/src/server/crypto.ts
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { TOKEN_ENCRYPTION_KEY } from "./config";
 import { fatal } from "./log";
 
@@ -10,6 +10,9 @@ if (ENC_KEY.length !== 32) fatal("TOKEN_ENCRYPTION_KEY must decode to exactly 32
 export const sha256Hex = (value: string): string => createHash("sha256").update(value).digest("hex");
 export const sha256Base64Url = (value: string): string => createHash("sha256").update(value).digest("base64url");
 export const randomToken = (bytes = 32): string => randomBytes(bytes).toString("base64url");
+
+/** Proves that this server wrote the value, without storing anything. */
+export const sign = (value: string): string => createHmac("sha256", ENC_KEY).update(value).digest("base64url");
 
 export function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);

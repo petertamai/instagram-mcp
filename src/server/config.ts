@@ -22,6 +22,12 @@ export let IG_APP_SECRET = env("INSTAGRAM_APP_SECRET") || env("META_APP_SECRET")
 export let IG_CONFIG_ID = env("INSTAGRAM_CONFIG_ID");
 // Protects the /setup page. Whoever deploys the connector generates it and opens /setup?key=<value>.
 export const SETUP_KEY = env("SETUP_KEY");
+// Set by the owner on the first setup screen and stored only as a hash. Empty means nobody has chosen one yet.
+export let PASSWORD_HASH = "";
+export const hasPassword = (): boolean => Boolean(PASSWORD_HASH);
+export const SESSION_COOKIE = "igmcp_in";
+export const SESSION_TTL_S = 365 * 24 * 60 * 60;
+export const PASSWORD_MIN = 8;
 export const IG_SCOPES = env(
   "INSTAGRAM_SCOPES",
   "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_insights",
@@ -61,11 +67,12 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03
 export const igConfigured = (): boolean => Boolean(IG_APP_ID && IG_APP_SECRET);
 
 /** Owner settings saved on the setup page win over the environment variables. */
-export function applySettings(saved: { appId?: string; appSecret?: string; configId?: string; contactEmail?: string }): void {
+export function applySettings(saved: { appId?: string; appSecret?: string; configId?: string; contactEmail?: string; passwordHash?: string }): void {
   if (saved.appId !== undefined) IG_APP_ID = saved.appId;
   if (saved.appSecret !== undefined) IG_APP_SECRET = saved.appSecret;
   if (saved.configId !== undefined) IG_CONFIG_ID = saved.configId;
   if (saved.contactEmail !== undefined) CONTACT_EMAIL = saved.contactEmail;
+  if (saved.passwordHash !== undefined) PASSWORD_HASH = saved.passwordHash;
 }
 
 // Object storage for photos and videos waiting to be posted (any S3-compatible bucket).

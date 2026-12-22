@@ -14,6 +14,16 @@ document.addEventListener("click", async (event) => {
   setTimeout(() => (button.textContent = "Copy"), 2000);
 });
 
+document.addEventListener("click", (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("[data-show]");
+  const input = button && (document.getElementById(button.dataset.show!) as HTMLInputElement);
+  if (!button || !input) return;
+  const hidden = input.type === "password";
+  input.type = hidden ? "text" : "password";
+  button.textContent = hidden ? "Hide" : "Show";
+  input.focus();
+});
+
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 function choose(tab: HTMLButtonElement, focus = false): void {
   for (const other of tabs) {

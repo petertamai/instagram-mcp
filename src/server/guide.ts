@@ -73,7 +73,7 @@ ${DRAWINGS.openSetup}
   {
     id: "two-values",
     title: "Copy two things into your setup page",
-    html: `<p>${outside(`${PUBLIC_URL}/setup`, "Open your setup page")}, paste these two there and press Save.</p>
+    html: `<p>${outside(`${PUBLIC_URL}/setup`, "Open your setup page")}. The first time, it asks you to choose a password. Then paste these two there and press Save.</p>
 <p><strong>Login URL</strong>, from the same page:</p>${DRAWINGS.loginUrl}
 <p><strong>App secret</strong>, from the menu on the left:</p>${DRAWINGS.appSecret}
 <p>Never send the app secret to anyone or paste it into a chat. It is the key to your app.</p>`,
@@ -116,6 +116,7 @@ ${DRAWINGS.addConnector}
 const PROBLEMS: Array<[string, string]> = [
   ["My Instagram is not in Meta's list", `It is not in the portfolio you picked. Go back and choose another portfolio, or add your Instagram under ${outside(PORTFOLIO, "Accounts, Instagram accounts")} and connect again.`],
   ['The page says "Almost ready"', "The setup page has not been filled in yet. Whoever runs the connector has to paste the Login URL and App secret there."],
+  ["It asks for a password", "It is the one you chose on the setup page. Each browser asks once and remembers it for a year. Forgot it? The password page shows how to choose a new one."],
   ["Meta shows a redirect or URL error", "The redirect address is missing or has a typo. Copy it again from this guide, paste it and press Save."],
   ["Setup says the app secret does not belong to the app", "The Login URL and the App secret came from two different apps. Copy both again from the same one."],
   ["Someone else cannot log in", "Until Meta has reviewed the app, only people with a role on it can log in. Each person can make their own app with this guide, or the owner can ask Meta for App Review."],

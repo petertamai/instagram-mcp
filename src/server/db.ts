@@ -156,6 +156,7 @@ export async function loadSettings(): Promise<void> {
     appSecret: secret === undefined ? undefined : decryptSecret(secret),
     configId: saved.get("config_id"),
     contactEmail: saved.get("contact_email"),
+    passwordHash: saved.get("password_hash"),
   });
 }
 

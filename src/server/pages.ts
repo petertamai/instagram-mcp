@@ -1,7 +1,7 @@
 // instagram-mcp/src/server/pages.ts
 // Every screen a person can see, except the post page's behaviour (src/web/compose.client.ts).
 import { assetUrl } from "./assets";
-import { CONTACT_EMAIL, igConfigured, LEGAL_UPDATED, MAX_SCHEDULE_DAYS, OPERATOR_NAME, PUBLIC_URL, RESOURCE_URL, SERVICE_NAME } from "./config";
+import { CONTACT_EMAIL, igConfigured, LEGAL_UPDATED, MAX_SCHEDULE_DAYS, OPERATOR_NAME, PASSWORD_MIN, PUBLIC_URL, RESOURCE_URL, SERVICE_NAME } from "./config";
 import { escapeHtml, SECURITY_HEADERS } from "./http";
 import type { IgAccount } from "./instagram";
 import { storageOrigin } from "./storage";
@@ -184,6 +184,53 @@ export function composePage(options: { link: string; username: string; state: un
   });
 }
 
+/* The owner's password */
+
+const passwordField = (name: string, hint: string, extra: string): string =>
+  `<label class="igmcp-label" for="password">${hint}</label>
+<div class="igmcp-secret"><input class="igmcp-input" id="password" name="${name}" type="password" required maxlength="200" autofocus ${extra}><button type="button" data-show="password">Show</button></div>`;
+const problem = (error?: string): string => `<p class="igmcp-wrong" role="alert">${error ? escapeHtml(error) : "&nbsp;"}</p>`;
+
+export function loginPage(options: { next: string; error?: string; status?: number }): Response {
+  return layout({
+    title: "Your password",
+    status: options.status ?? 200,
+    scripts: ["site.js"],
+    form: true,
+    body: stage(`<h1>Type your password</h1>
+<p class="igmcp-lead">Only once in this browser. It is remembered for a year.</p>
+<form method="post" action="/login">
+<input type="hidden" name="next" value="${escapeHtml(options.next)}">
+${passwordField("password", "Password", 'autocomplete="current-password"')}
+${problem(options.error)}
+<button class="igmcp-btn" type="submit">Continue</button>
+</form>
+<details class="igmcp-help"><summary>I forgot it</summary><ol>
+<li>Log in to Railway, open this project and click the connector.</li>
+<li>Open Variables and copy the value of SETUP_KEY.</li>
+<li>Open this address with that value at the end, and choose a new password.${copy(`${PUBLIC_URL}/setup?password=new&key=`)}</li>
+</ol></details>`),
+  });
+}
+
+export function passwordPage(options: { key: string; first: boolean; error?: string }): Response {
+  return layout({
+    title: options.first ? "Choose a password" : "Change your password",
+    status: options.error ? 400 : 200,
+    scripts: ["site.js"],
+    form: true,
+    body: stage(`<h1>${options.first ? "Choose a password" : "Change your password"}</h1>
+<p class="igmcp-lead">${options.first ? "It keeps this connector yours. Nobody can post or change anything without it." : "Every other browser will ask for the new one."}</p>
+<form method="post" action="/setup">
+<input type="hidden" name="key" value="${escapeHtml(options.key)}">
+${passwordField("new_password", `At least ${PASSWORD_MIN} characters`, `minlength="${PASSWORD_MIN}" autocomplete="new-password"`)}
+${problem(options.error)}
+<button class="igmcp-btn" type="submit">Save and continue</button>
+</form>
+<p class="igmcp-small">A few words in a row are easy to remember and hard to guess. This browser will not ask again for a year.</p>`),
+  });
+}
+
 /* Setup, for whoever runs the connector */
 
 export function setupPage(options: { key: string; redirectUri: string; ready: boolean; error?: string; saved?: boolean }): Response {
@@ -193,7 +240,7 @@ export function setupPage(options: { key: string; redirectUri: string; ready: bo
     : saved
       ? `<div class="igmcp-note igmcp-note--good" role="status">Saved. Your connector is ready.</div>
 <p>Add this address in Claude, then press Connect:</p>${copy(RESOURCE_URL)}${
-          key ? `<p>Keep this private link. You need it if you ever want to change these settings:</p>${copy(`${PUBLIC_URL}/setup?key=${encodeURIComponent(key)}`)}` : ""
+          key ? `<p>Keep this private link somewhere safe. It lets you in if you ever forget your password:</p>${copy(`${PUBLIC_URL}/setup?key=${encodeURIComponent(key)}`)}` : ""
         }`
       : ready
         ? `<p class="igmcp-note igmcp-note--good">Everything is set up. You only need this page to change something.</p>`
@@ -234,7 +281,7 @@ ${note}
 <p>Press Save changes at the bottom. Then press Publish in the menu on the left, and Publish again.</p>
 <p>Until Meta has reviewed the app, only people with a role on it can log in.</p></li>
 </ol>
-<p class="igmcp-small">The app secret is stored encrypted and never shown again. Keep the address of this page to yourself: anyone who has it can change these settings.</p>
+<p class="igmcp-small">The app secret is stored encrypted and never shown again. <a href="/setup?${escapeHtml(new URLSearchParams({ password: "new", ...(key ? { key } : {}) }).toString())}">Change your password</a></p>
 </main>`,
   });
 }

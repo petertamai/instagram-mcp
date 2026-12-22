@@ -2,6 +2,7 @@
 import { serveAsset } from "./assets";
 import { IG_API_VERSION, igConfigured, loginMode, MCP_PATH, PORT, PUBLIC_URL, storageConfigured } from "./config";
 import { initDatabase, loadSettings } from "./db";
+import { askPassword, handleLogin, locked } from "./gate";
 import { guidePage } from "./guide";
 import { clientIp, CORS_HEADERS, HttpError, json, rateLimited } from "./http";
 import { errorMessage, fatal, log } from "./log";
@@ -54,11 +55,12 @@ async function route(req: Request, server: { requestIP(req: Request): { address:
   const ip = clientIp(req, server);
   if (path === "/authorize" && method === "GET") {
     if (rateLimited(`authorize:${ip}`, 30, 60_000)) return messagePage("One moment", "Please wait a minute and try again.", 429);
-    return handleAuthorize(url);
+    return locked(req) ? askPassword(url) : handleAuthorize(url);
   }
   if (path === "/auth/instagram/callback" && method === "GET") return handleInstagramCallback(req, url);
   if (path === "/auth/instagram/select" && method === "GET") return handleAccountSelect(url);
   if (path === "/meta/webhook" && (method === "GET" || method === "POST")) return handleWebhook(req, url);
+  if (path === "/login" && (method === "GET" || method === "POST")) return handleLogin(req, url, ip);
   if (path === "/setup" && (method === "GET" || method === "POST")) {
     if (rateLimited(`setup:${ip}`, 20, 60_000)) return messagePage("One moment", "Please wait a minute and try again.", 429);
     return handleSetup(req, url);
@@ -66,6 +68,7 @@ async function route(req: Request, server: { requestIP(req: Request): { address:
   if (path.startsWith("/p/")) {
     if (rateLimited(`post:${ip}`, 600, 60_000)) return json({ error: "Too many requests. Wait a minute." }, 429);
     const [link = "", ...rest] = path.slice(3).split("/");
+    if (locked(req)) return rest.length ? json({ error: "Reload this page and type your password." }, 401) : askPassword(url);
     if (rest.length) return handlePostApi(req, link, rest);
     if (method === "GET") return showPost(link);
   }
