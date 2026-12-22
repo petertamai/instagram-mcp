@@ -80,7 +80,7 @@ export const SCENE = `<span class="igmcp-sky__stars"></span><span class="igmcp-s
 
 /* The picker */
 
-export function openPicker(options: { value: Date; maxDays: number; onPick(value: Date): void; onClose(picked: boolean): void }): void {
+export function openPicker(options: { value: Date; maxDays: number; onPick(value: Date): void; onNow?(): void; onClose(picked: boolean): void }): void {
   const last = new Date(Date.now() + options.maxDays * 86_400_000 - 60_000);
   /** The first moment that can still be chosen, on a five minute mark. */
   const soonest = (): Date => new Date(Math.ceil((Date.now() + 180_000) / 300_000) * 300_000);
@@ -89,6 +89,7 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
   let value = options.value;
   let shown = value;
   let moved = false;
+  let picked = false;
 
   const dialog = document.createElement("dialog");
   dialog.className = "igmcp-cal";
@@ -102,13 +103,19 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
   <div class="igmcp-cal__days" data-p="days" role="group" aria-label="Days"></div>
 </section>
 <section class="igmcp-cal__time" aria-label="Time">
-  <div class="igmcp-cal__clock"><button type="button" class="igmcp-cal__round" data-p="less" aria-label="5 minutes earlier">${icon('<path d="M5 12h14"/>')}</button><input data-p="typed" type="text" aria-label="Time. You can type it" autocomplete="off" spellcheck="false" enterkeyhint="done" maxlength="12"><button type="button" class="igmcp-cal__round" data-p="more" aria-label="5 minutes later">${icon('<path d="M12 5v14M5 12h14"/>')}</button></div>
+  <div class="igmcp-cal__clock"><button type="button" class="igmcp-cal__round" data-p="less" aria-label="5 minutes earlier">${icon('<path d="M5 12h14"/>')}</button><button type="button" class="igmcp-cal__face" data-p="face"></button><button type="button" class="igmcp-cal__round" data-p="more" aria-label="5 minutes later">${icon('<path d="M12 5v14M5 12h14"/>')}</button></div>
   <div class="igmcp-sky" data-p="sky">${SCENE}<input data-p="range" type="range" min="0" max="1440" step="15" aria-label="Time of day"></div>
   <div class="igmcp-cal__ticks" data-p="ticks" aria-hidden="true"></div>
   <p class="igmcp-cal__hint" data-p="hint" role="status"></p>
 </section>
 </div>
-<footer><button type="button" class="igmcp-btn" data-p="done"></button></footer>`;
+<footer><button type="button" class="igmcp-btn" data-p="done"></button></footer>
+<div class="igmcp-roll" data-p="roll" hidden><div class="igmcp-roll__card" role="group" aria-label="What time?">
+  <div class="igmcp-sky" data-p="rollSky">${SCENE}<input data-p="rollRange" type="range" min="0" max="1440" step="15" aria-label="Time of day"></div>
+  <label class="igmcp-roll__type"><input data-p="typed" type="text" aria-label="Time. You can type it" autocomplete="off" spellcheck="false" enterkeyhint="done" maxlength="12"><span>Move the sun, scroll, or type it</span></label>
+  <div class="igmcp-roll__wheels" data-p="wheels"></div>
+  <div class="igmcp-roll__end"><button type="button" class="igmcp-btn igmcp-btn--plain" data-p="back">Back</button><button type="button" class="igmcp-btn" data-p="set"></button></div>
+</div></div>`;
   const ui = Object.fromEntries([...dialog.querySelectorAll<HTMLElement>("[data-p]")].map((node) => [node.dataset.p!, node])) as Record<string, HTMLElement>;
   const typed = ui.typed as HTMLInputElement;
   const range = ui.range as HTMLInputElement;
@@ -129,7 +136,8 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
   const now = new Date();
   const weekday = now.getDay();
   const ideas: Array<[string, Date]> = [
-    ["In an hour", new Date(Math.ceil((now.getTime() + 3_600_000) / 300_000) * 300_000)],
+    // Once a time is set, the way back to "now" is worth more than "in an hour".
+    options.onNow ? ["Right now", now] : ["In an hour", new Date(Math.ceil((now.getTime() + 3_600_000) / 300_000) * 300_000)],
     ...(now.getHours() < 17 ? [["This evening", on(now, 0, 1140)] as [string, Date]] : []),
     ["Tomorrow morning", on(now, 1, 540)],
     ["Tomorrow evening", on(now, 1, 1140)],
@@ -141,9 +149,14 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
     button.type = "button";
     const [name, time] = [document.createElement("strong"), document.createElement("span")];
     name.textContent = label;
-    time.textContent = clock(date);
+    time.textContent = date === now ? "Do not wait" : clock(date);
     button.append(name, time);
-    button.addEventListener("click", () => choose(date));
+    button.addEventListener("click", () => {
+      if (date !== now) return choose(date);
+      picked = true;
+      options.onNow!();
+      close();
+    });
     ui.quick!.append(button);
     return { button, date };
   });
@@ -240,7 +253,8 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
   function drawTime(): void {
     const minutes = minutesOf(value);
     const first = soonest();
-    typed.value = clock(value);
+    ui.face!.textContent = clock(value);
+    ui.face!.setAttribute("aria-label", `${clock(value)}. Change the time`);
     range.value = String(minutes);
     range.setAttribute("aria-valuetext", clock(value));
     paintSky(ui.sky!, minutes);
@@ -253,13 +267,118 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
   range.addEventListener("input", () => setMinutes(Number(range.value)));
   ui.less!.addEventListener("click", () => setMinutes(Math.ceil(minutesOf(value) / 5) * 5 - 5));
   ui.more!.addEventListener("click", () => setMinutes(Math.floor(minutesOf(value) / 5) * 5 + 5));
-  typed.addEventListener("focus", () => typed.select());
-  typed.addEventListener("change", () => {
-    const minutes = readTime(typed.value, minutesOf(value), twelveHour);
-    if (minutes === null) return drawTime();
-    choose(on(value, 0, minutes));
+
+  /* The time in big rolling wheels, for people who would rather not drag the sun */
+
+  const ROW = 48;
+  let draft = 0;
+  type Wheel = { node: HTMLElement; at: number; show(minutes: number): number; take(index: number): number };
+  function wheel(label: string, rows: string[], show: Wheel["show"], take: Wheel["take"]): Wheel {
+    const node = document.createElement("div");
+    node.tabIndex = 0;
+    node.setAttribute("role", "spinbutton");
+    node.setAttribute("aria-label", label);
+    for (const text of rows) {
+      const row = document.createElement("span");
+      row.textContent = text;
+      node.append(row);
+    }
+    const self: Wheel = { node, at: -1, show, take };
+    const turnTo = (index: number): void => node.scrollTo({ top: Math.max(0, Math.min(rows.length - 1, index)) * ROW, behavior: calm() ? "instant" : "smooth" });
+    node.addEventListener("scroll", () => {
+      const index = Math.max(0, Math.min(rows.length - 1, Math.round(node.scrollTop / ROW)));
+      if (index === self.at) return;
+      mark(self, index);
+      draft = take(index);
+      typed.value = clock(on(value, 0, draft));
+      drawRoll();
+    }, { passive: true });
+    node.addEventListener("click", (event) => {
+      const index = [...node.children].indexOf(event.target as Element);
+      if (index >= 0) turnTo(index);
+    });
+    node.addEventListener("keydown", (event) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      turnTo(self.at + step);
+    });
+    ui.wheels!.append(node);
+    return self;
+  }
+  function mark(self: Wheel, index: number): void {
+    self.node.children[self.at]?.classList.remove("is-on");
+    self.at = index;
+    const row = self.node.children[index]!;
+    row.classList.add("is-on");
+    self.node.setAttribute("aria-valuenow", String(index));
+    self.node.setAttribute("aria-valuetext", row.textContent!);
+  }
+  const hourOf = (minutes: number): number => Math.floor(minutes / 60);
+  const wheels: Wheel[] = [
+    twelveHour
+      ? wheel("Hour", ["12", ...Array.from({ length: 11 }, (_, i) => String(i + 1))], (m) => hourOf(m) % 12, (i) => (draft >= 720 ? 720 : 0) + i * 60 + (draft % 60))
+      : wheel("Hour", Array.from({ length: 24 }, (_, i) => two(i)), hourOf, (i) => i * 60 + (draft % 60)),
+    wheel("Minutes", Array.from({ length: 12 }, (_, i) => two(i * 5)), (m) => Math.floor((m % 60) / 5), (i) => hourOf(draft) * 60 + i * 5),
+    ...(twelveHour ? [wheel("Morning or evening", ["AM", "PM"], (m) => (m >= 720 ? 1 : 0), (i) => (draft % 720) + i * 720)] : []),
+  ];
+  const passed = (): boolean => on(value, 0, draft) < soonest();
+  function drawRoll(): void {
+    const time = clock(on(value, 0, draft));
+    paintSky(ui.rollSky!, draft);
+    rollRange.value = String(draft);
+    rollRange.setAttribute("aria-valuetext", time);
+    (ui.set as HTMLButtonElement).disabled = passed();
+    ui.set!.textContent = passed() ? "Already passed" : `Set ${time}`;
+  }
+  const rollRange = ui.rollRange as HTMLInputElement;
+  rollRange.addEventListener("input", () => {
+    // The far right is the last moment of this day, not the first of the next one.
+    draft = Math.min(Number(rollRange.value), DAY_MINUTES - 5);
+    typed.value = clock(on(value, 0, draft));
+    setWheels();
   });
-  typed.addEventListener("keydown", (event) => event.key === "Enter" && typed.blur());
+  /** Turns the wheels to the time without them reporting it back as a choice. */
+  function setWheels(): void {
+    for (const each of wheels) {
+      mark(each, each.show(draft));
+      each.node.scrollTo({ top: each.at * ROW, behavior: "instant" });
+    }
+    drawRoll();
+  }
+  function roll(open: boolean): void {
+    ui.roll!.hidden = !open;
+    for (const part of dialog.children) if (part !== ui.roll) (part as HTMLElement).inert = open;
+    if (!open) return ui.face!.focus();
+    draft = minutesOf(value);
+    // Hours of today that are gone are striped here too.
+    ui.rollSky!.classList.toggle("has-past", ui.sky!.classList.contains("has-past"));
+    ui.rollSky!.style.setProperty("--past", ui.sky!.style.getPropertyValue("--past"));
+    setWheels();
+    typed.value = clock(value);
+    // With a mouse there is a keyboard, so typing works at once. On a phone it would cover the wheels.
+    if (matchMedia("(pointer: fine)").matches) {
+      typed.focus();
+      typed.select();
+    } else wheels[0]!.node.focus();
+  }
+  ui.face!.addEventListener("click", () => roll(true));
+  ui.back!.addEventListener("click", () => roll(false));
+  ui.roll!.addEventListener("click", (event) => event.target === ui.roll && roll(false));
+  ui.set!.addEventListener("click", () => {
+    setMinutes(draft);
+    roll(false);
+  });
+  typed.addEventListener("input", () => {
+    const minutes = readTime(typed.value, draft, twelveHour);
+    if (minutes === null) return;
+    draft = minutes;
+    setWheels();
+  });
+  typed.addEventListener("blur", () => (typed.value = clock(on(value, 0, draft))));
+  typed.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !(ui.set as HTMLButtonElement).disabled) ui.set!.click();
+  });
 
   /* Opening and closing */
 
@@ -272,13 +391,13 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
   ui.close!.addEventListener("click", () => close());
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
-    close();
+    if (ui.roll!.hidden) close();
+    else roll(false);
   });
   // Only a press that starts and ends outside closes it, so letting go of the sun out there does not.
   let outside = false;
   dialog.addEventListener("pointerdown", (event) => (outside = event.target === dialog));
   dialog.addEventListener("click", (event) => event.target === dialog && outside && close());
-  let picked = false;
   dialog.addEventListener("close", () => {
     dialog.remove();
     options.onClose(picked);

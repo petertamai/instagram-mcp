@@ -175,7 +175,7 @@ ${setupNote}
 /* The post page */
 
 export function composePage(options: { link: string; username: string; state: unknown }): Response {
-  const data = JSON.stringify({ base: `/p/${options.link}`, username: options.username, max_days: MAX_SCHEDULE_DAYS, post: options.state });
+  const data = JSON.stringify({ base: `/p/${options.link}`, username: options.username, max_days: MAX_SCHEDULE_DAYS, emoji: assetUrl("emoji.txt"), post: options.state });
   return layout({
     title: "Your post",
     bare: true,

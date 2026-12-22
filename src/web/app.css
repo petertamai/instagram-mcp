@@ -150,7 +150,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 @media (min-width: 60rem) { .igmcp-hero { grid-template-columns: 1.1fr 0.9fr; gap: 4rem; align-items: center; } }
 
 /* The post page */
-.igmcp-post { --bar: 9rem; max-width: 34rem; margin: 0 auto; padding: 0 1rem calc(var(--bar) + 2rem + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.igmcp-post { --bar: 9rem; max-width: 34rem; margin: 0 auto; padding: 0 1rem calc(var(--bar) + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .igmcp-post h2 { font-size: 1.1875rem; font-weight: 800; margin-bottom: 0.625rem; }
 .igmcp-who { display: flex; align-items: center; gap: 0.75rem; font-weight: 800; font-size: 1.1875rem; line-height: 1.2; padding: 0.75rem 1rem; max-width: 34rem; margin: 0 auto; }
 .igmcp-who small { display: block; font-size: 1rem; font-weight: 600; color: var(--quiet); }
@@ -159,9 +159,6 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 .igmcp-kind .igmcp-tabs button { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.5rem; font-size: 1.1875rem; }
 .igmcp-kind svg { width: 1.5rem; height: 1.5rem; flex: none; }
-/* Two lines are always kept free, so the phone below never moves. */
-.igmcp-kind p { min-height: 2.8125rem; margin-top: 0.625rem; font-size: 1rem; line-height: 1.40625; text-align: center; text-wrap: balance; color: var(--quiet); }
-.igmcp-kind p.is-loud { color: var(--ink); font-weight: 800; }
 
 /* The phone: one fixed screen, whatever is inside. It shows the post the way Instagram does. */
 .igmcp-show { display: grid; justify-items: center; gap: 0.5rem; }
@@ -176,7 +173,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-status i { width: 4.25rem; height: 1.25rem; border-radius: 99px; background: radial-gradient(circle at calc(100% - 0.625rem) 50%, #2b3a6e 0 0.125rem, #17181c 0.1875rem 0.3125rem, transparent 0.375rem) #000000; }
 .igmcp-screen:has(.igmcp-phone:not([data-format="post"])) .igmcp-status i { background-color: #17181c; }
 .igmcp-status svg { justify-self: end; width: 3.125rem; height: 0.8125rem; }
-.igmcp-phone { position: relative; width: clamp(13.25rem, calc((100svh - 28rem) * 0.5625), 22rem); aspect-ratio: 9 / 16; overflow: hidden; background: #ffffff; color: #17181c; container-type: inline-size; font-size: 0.875rem; line-height: 1.35; }
+.igmcp-phone { position: relative; width: clamp(14rem, calc((100svh - 22rem) * 0.5625), 22rem); aspect-ratio: 9 / 16; overflow: hidden; background: #ffffff; color: #17181c; container-type: inline-size; font-size: 0.875rem; line-height: 1.35; }
 .igmcp-phone .igmcp-who__pic { width: 2rem; height: 2rem; font-size: 1rem; }
 .igmcp-phone .igmcp-who__name { font-weight: 800; }
 .igmcp-ig__top { display: flex; align-items: center; gap: 0.5rem; height: 3rem; padding: 0 0.75rem; }
@@ -247,9 +244,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 .igmcp-side, .igmcp-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
 .igmcp-side { padding-top: 0.5rem; }
-/* On a phone the picture controls appear once there is a photo, and the time lives in the bar at the bottom. */
-@media (max-width: 59.99rem) { .is-empty .igmcp-media, .igmcp-when { display: none; } .is-hint { text-decoration: underline; text-underline-offset: 0.2em; font-weight: 700; } }
-.igmcp-media > h2, .igmcp-zone, .igmcp-sky.igmcp-blank, .igmcp-card h2 b { display: none; }
+.igmcp-media > h2, .igmcp-zone, .igmcp-sky.igmcp-blank, .igmcp-card h2 b, .igmcp-shade { display: none; }
 .igmcp-strip { display: flex; gap: 0.625rem; overflow-x: auto; padding: 0.5rem; margin: 0.5rem -0.5rem 0; scrollbar-width: none; }
 .igmcp-strip button { flex: none; width: 4.5rem; height: 4.5rem; border-radius: 1.125rem; overflow: hidden; position: relative; background: var(--field); padding: 0; }
 .igmcp-strip img, .igmcp-strip video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
@@ -288,11 +283,20 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-bar output.is-bad { color: var(--bad); }
 /* Opens over the page, so nothing below it moves. */
 .igmcp-emoji { position: absolute; z-index: 4; left: 0; right: 0; bottom: calc(100% + 0.5rem); border-radius: 1.5rem; background: var(--sheet); box-shadow: 0 0.75rem 3rem rgb(0 0 0 / 0.28), 0 0 0 1px var(--line); padding: 0.5rem 0.5rem 0.75rem; }
-.igmcp-emoji__tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
-.igmcp-emoji__tabs button { flex: 1 0 2.5rem; padding: 0; height: 3rem; font-size: 1.375rem; border-radius: 0.875rem; }
+.igmcp-emoji__find { display: flex; align-items: center; gap: 0.625rem; height: 3rem; padding: 0 0.875rem; border-radius: 1rem; border: 2px solid transparent; background: var(--field); }
+.igmcp-emoji__find:focus-within { border-color: var(--ink); background: var(--paper); }
+.igmcp-emoji__find svg { flex: none; width: 1.375rem; height: 1.375rem; }
+.igmcp-emoji__find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-size: 1.0625rem; font-weight: 600; appearance: none; }
+.igmcp-emoji__find input::-webkit-search-cancel-button { width: 1.5rem; height: 1.5rem; cursor: pointer; filter: grayscale(1) brightness(0.4); }
+@media (prefers-color-scheme: dark) { .igmcp-emoji__find input::-webkit-search-cancel-button { filter: grayscale(1) brightness(3); } }
+.igmcp-emoji__find input::placeholder { color: var(--quiet); opacity: 1; }
+.igmcp-emoji__tabs { display: flex; min-height: 2.75rem; margin-top: 0.375rem; overflow-x: auto; scrollbar-width: none; }
+.igmcp-emoji__tabs button { flex: 1 0 2.75rem; padding: 0; height: 2.75rem; font-size: 1.25rem; border-radius: 0.75rem; }
+.igmcp-emoji__tabs button:hover { background: var(--field); }
 .igmcp-emoji__tabs button[aria-selected="true"] { background: var(--line); }
-.igmcp-emoji__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); max-height: 13rem; overflow-y: auto; margin-top: 0.375rem; }
-.igmcp-emoji__grid button { height: 3rem; font-size: 1.75rem; line-height: 1; border-radius: 0.875rem; padding: 0; }
+.igmcp-emoji__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.875rem, 1fr)); grid-auto-rows: 2.875rem; align-content: start; height: 15rem; overflow-y: auto; overscroll-behavior: contain; margin-top: 0.375rem; }
+.igmcp-emoji__grid p { grid-column: 1 / -1; padding: 1rem 0.5rem; font-weight: 700; }
+.igmcp-emoji__grid button { font-size: 1.75rem; line-height: 1; border-radius: 0.875rem; padding: 0; }
 .igmcp-emoji__grid button:hover { background: var(--line); }
 
 .igmcp-when .igmcp-tabs button { min-height: 3.75rem; font-size: 1.1875rem; }
@@ -353,14 +357,31 @@ a { color: inherit; text-underline-offset: 0.2em; }
 @keyframes igmcp-pop { from { transform: scale(0.6); } }
 
 .igmcp-cal__clock { display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
-.igmcp-cal__clock input { width: 11.5rem; min-width: 0; height: 3.5rem; padding: 0; border: 2px solid transparent; border-radius: 1rem; background: none; text-align: center; font-size: 2.375rem; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; cursor: pointer; }
-.igmcp-cal__clock input:hover { background: var(--field); }
-.igmcp-cal__clock input:focus { outline: 0; border-color: var(--ink); cursor: text; }
+.igmcp-cal__face { min-width: 11.5rem; height: 3.5rem; padding: 0 0.75rem; border-radius: 1rem; background: var(--field); font-size: 2.25rem; font-weight: 900; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background 0.12s; }
+.igmcp-cal__face:hover { background: var(--line); }
+
+/* The time in rolling wheels, on top of the calendar */
+.igmcp-roll { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 1rem; background: rgb(10 12 20 / 0.55); animation: igmcp-fade 0.18s; }
+.igmcp-roll__card { width: min(100%, 23rem); overflow: hidden; border-radius: 1.75rem; background: var(--sheet); box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.4); animation: igmcp-pop 0.24s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.igmcp-roll .igmcp-sky { height: 5.5rem; margin: 0; border-radius: 0; }
+.igmcp-roll__type { display: grid; justify-items: center; padding: 0.75rem 1rem 0.5rem; }
+.igmcp-roll__type input { width: 13rem; height: 3.5rem; padding: 0; border: 2px solid var(--line); border-radius: 1rem; background: none; text-align: center; font-size: 2.25rem; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.igmcp-roll__type input:focus { outline: 0; border-color: var(--ink); }
+.igmcp-roll__type span { margin-top: 0.25rem; font-size: 1rem; color: var(--quiet); }
+.igmcp-roll__wheels { position: relative; display: flex; justify-content: center; gap: 0.5rem; margin: 0 1rem; }
+.igmcp-roll__wheels::before { content: ""; position: absolute; left: 0; right: 0; top: 3rem; height: 3rem; border-radius: 1rem; background: var(--sun); }
+.igmcp-roll__wheels > div { position: relative; flex: 0 1 5.5rem; height: 9rem; padding: 3rem 0; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; border-radius: 1rem; }
+.igmcp-roll__wheels > div::-webkit-scrollbar { display: none; }
+.igmcp-roll__wheels > div:focus-visible { outline-offset: -3px; }
+.igmcp-roll__wheels span { display: grid; place-items: center; height: 3rem; scroll-snap-align: center; font-size: 1.5rem; font-weight: 700; color: var(--quiet); font-variant-numeric: tabular-nums; cursor: pointer; }
+.igmcp-roll__wheels span.is-on { font-size: 1.875rem; font-weight: 900; color: var(--on-sun); }
+.igmcp-roll__end { display: grid; grid-template-columns: 6rem 1fr; gap: 0.5rem; padding: 0.75rem 1rem 1rem; }
+.igmcp-roll__end .igmcp-btn { min-height: 3.5rem; padding: 0.25rem 0.5rem; font-size: 1.1875rem; }
 .igmcp-sky { --edge: 1.5rem; position: relative; height: 6rem; margin-top: 0.375rem; border-radius: 1.5rem; overflow: hidden; isolation: isolate; background: linear-gradient(var(--top), var(--low)); }
 .igmcp-sky:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
 .igmcp-sky > * { position: absolute; pointer-events: none; }
-.igmcp-sky input { inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; pointer-events: auto; touch-action: pan-y; }
-.igmcp-sky input::-webkit-slider-thumb { width: 3rem; height: 6.75rem; }
+.igmcp-sky input { appearance: none; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; pointer-events: auto; touch-action: pan-y; }
+.igmcp-sky input::-webkit-slider-thumb { appearance: none; width: 3rem; height: 6.75rem; }
 .igmcp-sky input::-moz-range-thumb { width: 3rem; height: 6.75rem; border: 0; }
 .igmcp-sky__sun, .igmcp-sky__moon { left: calc(var(--edge) + (100% - 2 * var(--edge)) * var(--at)); top: var(--y); width: 2.5rem; height: 2.5rem; margin: -1.25rem; border-radius: 50%; transition: opacity 0.25s, scale 0.15s; }
 .igmcp-sky__sun { background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd21f 55%, #ffb81f); box-shadow: 0 0 0 0.375rem rgb(255 226 110 / 0.45), 0 0 0 0.8125rem rgb(255 226 110 / 0.2), 0 0 2rem rgb(255 200 60 / 0.6); }
@@ -403,17 +424,33 @@ a { color: inherit; text-underline-offset: 0.2em; }
   .igmcp-cal footer { padding: 1.125rem 1.875rem 1.75rem; }
 }
 
-.igmcp-go { position: fixed; inset: auto 0 0; z-index: 5; padding: 0.625rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); background: var(--paper); box-shadow: 0 -1px 0 var(--line), 0 -0.5rem 1.5rem rgb(0 0 0 / 0.07); }
-.igmcp-go > div:not(.igmcp-alert) { max-width: 32rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-.igmcp-alert button { flex: none; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 0.75rem; background: var(--paper); color: var(--ink); font-weight: 800; }
-.igmcp-go__when button { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; font-size: 1.0625rem; }
-.igmcp-go__when button:first-child { flex: 0 0 5.5rem; }
-.igmcp-go__when .igmcp-sky { flex: none; zoom: 0.36; width: 8.5rem; height: 5.5rem; margin: 0; }
-.igmcp-go__when span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 22rem) { .igmcp-go__when .igmcp-sky { display: none; } .igmcp-go__when button:first-child { flex-basis: 4rem; } }
-.igmcp-go .igmcp-btn { min-height: 3.5rem; font-size: 1.25rem; padding-inline: 0.75rem; }
+/* One floating bar on a phone: when it goes out, and the button that sends it. */
+.igmcp-go { position: fixed; inset: auto 0 0; z-index: 5; padding: 1.25rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--paper) 60%); pointer-events: none; }
+.igmcp-go > * { pointer-events: auto; }
+.igmcp-go > div:not(.igmcp-alert) { max-width: 32rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; gap: 0.5rem; padding: 0.5rem; border-radius: 1.75rem; background: var(--sheet); box-shadow: 0 0 0 1px var(--line), 0 0.75rem 2rem rgb(16 18 28 / 0.22); }
+.igmcp-parts { grid-column: 1 / -1; margin: 0; padding: 0; display: grid; grid-template-columns: 1.15fr 0.7fr 1.15fr; gap: 0.375rem; }
+.igmcp-parts button { min-width: 0; min-height: 3rem; padding: 0 0.25rem; border-radius: 1.125rem; background: var(--field); display: flex; align-items: center; justify-content: center; gap: 0.4375rem; font-size: 1.0625rem; font-weight: 800; transition: background 0.12s; }
+.igmcp-parts button:hover { background: var(--line); }
+.igmcp-parts svg { flex: none; width: 1.375rem; height: 1.375rem; }
+.igmcp-parts b { display: grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 1rem; line-height: 1; }
+.igmcp-parts b:empty { display: none; }
+.igmcp-parts b svg { width: 1rem; height: 1rem; }
+.igmcp-go__when { display: flex; align-items: center; gap: 0.75rem; min-width: 0; min-height: 3.5rem; padding: 0; border-radius: 1.25rem; text-align: left; transition: background 0.12s; }
+.igmcp-go__when:hover { background: var(--field); }
+.igmcp-go__when .igmcp-sky { flex: none; zoom: 0.5; width: 8.5rem; height: 7rem; margin: 0; border-radius: 2.25rem; }
+.igmcp-go__when .igmcp-sky :is(.igmcp-sky__sun, .igmcp-sky__moon) { width: 3rem; height: 3rem; margin: -1.5rem; transition: left 0.7s cubic-bezier(0.3, 1.2, 0.5, 1), top 0.7s, opacity 0.4s; }
+.igmcp-go__when > span:last-child { min-width: 0; display: grid; line-height: 1.25; }
+.igmcp-go__when strong { font-size: 1.1875rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.igmcp-go__when small { font-size: 1rem; font-weight: 600; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.igmcp-go__when:hover small { color: var(--ink); }
+.igmcp-go .igmcp-btn { min-height: 3.5rem; padding: 0.25rem 0.5rem; font-size: 1.125rem; font-weight: 900; }
+.igmcp-go .igmcp-btn span:first-child { display: none; }
+.igmcp-go .igmcp-btn span { display: flex; align-items: center; gap: 0.5rem; }
+.igmcp-go .igmcp-btn svg { width: 1.375rem; height: 1.375rem; flex: none; }
+@media (max-width: 23.4rem) { .igmcp-go__when .igmcp-sky { width: 6.5rem; } }
+@media (max-width: 22rem) { .igmcp-parts svg { display: none; } .igmcp-parts b svg { display: block; } .igmcp-go__when { padding-left: 0.5rem; } .igmcp-go__when .igmcp-sky { display: none; } }
 /* Nothing to post yet: quiet, so the yellow box is the only thing asking for a tap. */
-.igmcp-go .igmcp-btn.is-waiting { background: var(--field); }
+.igmcp-go .igmcp-btn.is-waiting { background: var(--field); color: var(--ink); }
 .igmcp-go .igmcp-btn.is-waiting:hover { background: var(--line); }
 /* Messages float above the bar and never push it. */
 .igmcp-alert { display: flex; align-items: center; justify-content: space-between; gap: 1rem; position: absolute; left: 1rem; right: 1rem; bottom: calc(100% + 0.75rem); max-width: 32rem; margin: 0 auto; background: var(--ink); color: var(--paper); border-radius: 1.125rem; padding: 0.875rem 1.125rem; font-weight: 700; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.3); }
@@ -431,15 +468,56 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-print.is-busy { animation: igmcp-sway 1.6s ease-in-out infinite alternate; }
 @keyframes igmcp-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 
+/* A phone: the page is one screen, and every setting is a sheet over it. */
+@media (max-width: 59.99rem) {
+  .is-hint { text-decoration: underline; text-underline-offset: 0.2em; font-weight: 700; }
+  .igmcp-show > .igmcp-small, .igmcp-when, .igmcp-card h2 { display: none; }
+  .igmcp-side { display: none; position: fixed; inset: auto 0 0; z-index: 7; max-width: 34rem; max-height: calc(100dvh - 1rem); margin: 0 auto; padding: 0 1rem calc(1.25rem + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border-radius: 1.75rem 1.75rem 0 0; background: var(--sheet); box-shadow: 0 0 0 1px var(--line), 0 -0.5rem 2.5rem rgb(16 18 28 / 0.25); outline: 0; animation: igmcp-rise 0.22s ease-out; }
+  .igmcp-side.is-open { display: block; }
+  .igmcp-side__top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.25rem; }
+  .igmcp-side__top strong { font-size: 1.25rem; font-weight: 900; line-height: 1.2; }
+  .igmcp-side__top button { flex: none; min-height: 3rem; padding: 0 1.25rem; border-radius: 1rem; background: var(--sun); color: var(--on-sun); font-size: 1.125rem; font-weight: 800; }
+  .igmcp-side__top button:hover { background: var(--sun-press); }
+  .igmcp-side[data-sheet="media"] :is(.igmcp-write, .igmcp-fit), .igmcp-side[data-sheet="fit"] :is(.igmcp-write, section:not(.igmcp-fit)), .igmcp-side[data-sheet="write"] .igmcp-media { display: none; }
+  .igmcp-fit { min-height: 0; }
+  .igmcp-strip { margin-top: -0.5rem; }
+  .igmcp-shade { position: fixed; inset: 0; z-index: 6; border-radius: 0; background: rgb(10 12 20 / 0.5); animation: igmcp-fade 0.2s; }
+  .igmcp-side.is-open { display: block; }
+  .igmcp-shade:has(+ .is-open) { display: block; }
+  /* The preview stays bright while the shape is chosen, so every tap shows at once. */
+  .igmcp-shade:has(+ [data-sheet="fit"]) { background: none; }
+  /* Messages stay on top of a sheet. */
+  .igmcp-post:has(.igmcp-side.is-open) .igmcp-go { z-index: 8; background: none; }
+  .igmcp-post:has(.igmcp-side.is-open) .igmcp-go > [data-el="dock"] { visibility: hidden; }
+  .igmcp-post:has(.igmcp-side.is-open) .igmcp-alert { position: fixed; top: 1rem; bottom: auto; }
+
+  /* Writing starts at the top of the screen, so the keyboard covers the emojis and never the words. */
+  .igmcp-side[data-sheet="write"]:not(:has(.is-off)) { top: 0.75rem; }
+  .igmcp-side[data-sheet="write"] .igmcp-words { border: 0; border-radius: 0; background: none; }
+  .igmcp-side[data-sheet="write"] textarea { height: 9rem; border: 2px solid var(--line); border-radius: 1.25rem; padding: 0.875rem 1rem; background: var(--paper); }
+  .igmcp-side[data-sheet="write"] textarea:focus { border-color: var(--ink); }
+  .igmcp-side[data-sheet="write"] .igmcp-words__off { position: static; }
+  .igmcp-side[data-sheet="write"] .is-off :is(textarea, .igmcp-bar) { display: none; }
+  .igmcp-side[data-sheet="write"] .igmcp-emoji { position: static; padding: 0.25rem 0 0; border-radius: 0; box-shadow: none; background: none; }
+  .igmcp-side[data-sheet="write"] .igmcp-emoji:not([hidden]) { display: flex; flex-direction: column; }
+  .igmcp-side[data-sheet="write"] .igmcp-emoji__tabs { order: 1; }
+  .igmcp-side[data-sheet="write"] .igmcp-emoji__grid { height: max(9rem, calc(100dvh - 26.25rem)); }
+}
+/* Short phones, and any phone while the browser shows its own bars. */
+@media (max-width: 59.99rem) and (max-height: 46.75rem) { .igmcp-device { zoom: 0.9; } }
+@media (max-width: 59.99rem) and (max-height: 44rem) { .igmcp-who:has(+ .igmcp-post) { padding-block: 0.375rem; } .igmcp-kind .igmcp-tabs button { min-height: 3rem; } .igmcp-post { gap: 0.75rem; } .igmcp-device { zoom: 0.86; } }
+@media (max-width: 59.99rem) and (max-height: 41.25rem) { .igmcp-device { zoom: 0.76; } }
+@media (max-width: 59.99rem) and (max-height: 38.5rem) { .igmcp-device { zoom: 0.66; } }
+@media (max-width: 59.99rem) and (max-height: 35.5rem) { .igmcp-device { zoom: 0.59; } }
+
 /* A computer or a tablet on its side: everything on one screen, with nothing to scroll and nothing floating. */
 @media (min-width: 60rem) {
-  .igmcp-post { --tall: clamp(29rem, calc(100svh - 9.5rem), 48rem); max-width: 84rem; padding: 1rem 2rem 1.5rem; grid-template: "kind kind kind" auto "media write show" var(--tall) / minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.75rem 1.25rem; }
+  .igmcp-post { --tall: clamp(29rem, calc(100svh - 7.375rem), 48rem); max-width: 84rem; padding: 1rem 2rem 1.5rem; grid-template: "kind kind kind" auto "media write show" var(--tall) / minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.75rem 1.25rem; }
   .igmcp-who { max-width: 84rem; padding: 1rem 2rem; }
   .igmcp-who:has(+ .igmcp-post) { position: absolute; left: 0; right: 0; padding-top: 1.6875rem; }
   .igmcp-who:has(+ .igmcp-post) > span:last-child { max-width: 11rem; }
   .igmcp-who:has(+ .igmcp-post) .igmcp-who__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .igmcp-kind { grid-area: kind; position: relative; margin-left: 16rem; }
-  .igmcp-kind p { min-height: 1.5rem; text-align: left; }
 
   .igmcp-side, .igmcp-side.is-empty { display: contents; }
   .igmcp-card, .igmcp-show { min-height: 0; padding: 1rem; border-radius: 1.75rem; box-shadow: inset 0 0 0 2px var(--line); }
@@ -495,10 +573,12 @@ a { color: inherit; text-underline-offset: 0.2em; }
   .igmcp-slot { min-height: 4.5rem; margin-top: 0.625rem; padding: 0.5rem 0.625rem; }
 
   /* The last step sits at the end of the steps, in the same card. */
-  .igmcp-go { grid-area: write; align-self: end; position: relative; inset: auto; margin: 1rem; padding: 0; background: none; box-shadow: none; }
-  .igmcp-go > div:not(.igmcp-alert) { max-width: none; }
-  .igmcp-go__when { display: none; }
-  .igmcp-go .igmcp-btn { min-height: 3.5rem; }
+  .igmcp-go { grid-area: write; align-self: end; position: relative; inset: auto; margin: 1rem; padding: 0; background: none; }
+  .igmcp-go > div:not(.igmcp-alert) { max-width: none; display: block; padding: 0; background: none; box-shadow: none; }
+  .igmcp-go__when, .igmcp-parts, .igmcp-side__top { display: none; }
+  .igmcp-go .igmcp-btn { padding-inline: 0.75rem; font-size: 1.25rem; font-weight: 800; }
+  .igmcp-go .igmcp-btn span:first-child { display: block; }
+  .igmcp-go .igmcp-btn span:last-child { display: none; }
   .igmcp-alert { left: 0; right: 0; }
 
   .igmcp-add { display: none; }

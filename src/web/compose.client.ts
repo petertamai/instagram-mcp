@@ -1,6 +1,6 @@
 // instagram-mcp/src/web/compose.client.ts
 // The post page: add photos or a video, write the caption, choose when, press one button.
-import { EMOJI } from "./emoji";
+import { type Emoji, type EmojiGroup, findEmoji, loadEmoji, popular } from "./emoji";
 import { loadImage, MediaProblem, prepare, toJpeg, type Prepared } from "./media";
 import { SCENE, minutesOf, paintSky, clock, openPicker, sayDay, tomorrowAtNine, zone } from "./picker";
 
@@ -19,7 +19,7 @@ const CAPTION_MAX = 2200;
 const MAX_ITEMS = 20;
 const STORY = 9 / 16;
 const app = document.getElementById("app")!;
-const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; max_days: number; post: ServerPost };
+const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; max_days: number; emoji: string; post: ServerPost };
 let post = boot.post;
 let nextKey = 1;
 let items: Item[] = [];
@@ -57,6 +57,9 @@ const I = {
   left: svg('<path d="M15 5l-7 7 7 7"/>'),
   right: svg('<path d="M9 5l7 7-7 7"/>'),
   day: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M8 3v4M16 3v4M3.5 10.5h17"/>'),
+  find: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'),
+  fit: svg('<path d="M7 2.5V15a2 2 0 0 0 2 2h12.5M2.500 7H15a2 2 0 0 1 2 2v12.500"/>'),
+  pen: svg('<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/>'),
   bin: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
 };
 
@@ -117,8 +120,8 @@ async function sendPatiently(path: string, blob: Blob, onProgress: (loaded: numb
 /* The editing screen */
 
 let el: Record<
-  "file" | "add" | "addText" | "blank" | "blankText" | "slotSky" | "clock" | "zone" | "space" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "about" | "rest" |
-  "caption" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "barSky" | "barTime" | "alert" | "said" | "restore" | "drop",
+  "file" | "add" | "addText" | "blank" | "blankText" | "slotSky" | "clock" | "zone" | "space" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "rest" |
+  "caption" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "barSky" | "barDay" | "barTime" | "sheetName" | "dock" | "many" | "wrote" | "alert" | "said" | "restore" | "drop",
   HTMLElement
 >;
 const $ = <T extends HTMLElement>(name: keyof typeof el): T => el[name] as T;
@@ -139,7 +142,6 @@ function mountEditor(): void {
 <main class="igmcp-post">
 <section class="igmcp-kind" aria-label="What to post">
   <div class="igmcp-tabs" role="group" aria-label="What to post">${FORMATS.map(([id, label]) => `<button type="button" data-format="${id}">${I[id]}${label}</button>`).join("")}</div>
-  <p data-el="about" role="status"></p>
 </section>
 <section class="igmcp-show" aria-label="How it looks on Instagram">
   <input data-el="file" type="file" hidden>
@@ -161,7 +163,9 @@ function mountEditor(): void {
   </div></div>
   <p class="igmcp-small">How it looks on Instagram</p>
 </section>
-<div class="igmcp-side" data-el="rest">
+<button class="igmcp-shade" type="button" data-do="shut" aria-label="Close"></button>
+<div class="igmcp-side" data-el="rest" tabindex="-1">
+<div class="igmcp-side__top"><strong data-el="sheetName"></strong><button type="button" data-do="shut">Done</button></div>
 <div class="igmcp-card igmcp-media">
   <h2><b data-step="1">1</b>Photos and videos</h2>
   <button class="igmcp-zone" type="button" data-do="more" data-el="space">${FAN}${I.photo}<strong data-el="zone"></strong><span>or</span><em>Choose from this computer</em></button>
@@ -196,7 +200,7 @@ function mountEditor(): void {
   </section>
 </div>
 </div>
-<div class="igmcp-go"><div class="igmcp-alert" data-el="alert" role="alert" hidden><span data-el="said"></span><button type="button" data-do="restore" data-el="restore">Undo</button></div><div><div class="igmcp-tabs igmcp-go__when" role="group" aria-label="When to post"><button type="button" data-when="now">Now</button><button type="button" data-when="later"><span class="igmcp-sky" data-el="barSky">${SCENE}</span><span data-el="barTime"></span></button></div><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
+<div class="igmcp-go"><div class="igmcp-alert" data-el="alert" role="alert" hidden><span data-el="said"></span><button type="button" data-do="restore" data-el="restore">Undo</button></div><div data-el="dock"><nav class="igmcp-parts" aria-label="Your post"><button type="button" data-sheet="media">${I.post}Photos<b data-el="many"></b></button><button type="button" data-sheet="fit">${I.fit}Fit</button><button type="button" data-sheet="write">${I.pen}Caption<b data-el="wrote"></b></button></nav><button class="igmcp-go__when" type="button" data-do="when"><span class="igmcp-sky" data-el="barSky">${SCENE}</span><span><strong data-el="barDay"></strong><small data-el="barTime"></small></span></button><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
 <div class="igmcp-drop" data-el="drop" hidden><div>${I.photo}<strong>Drop them here</strong><span>Photos and videos</span></div></div>
 </main>`;
   el = Object.fromEntries([...app.querySelectorAll<HTMLElement>("[data-el]")].map((node) => [node.dataset.el!, node])) as typeof el;
@@ -217,7 +221,13 @@ function mountEditor(): void {
   });
   el.add.addEventListener("click", choose);
   el.go.addEventListener("click", () => Date.now() - closedAt > 900 && void go());
-  el.smile.addEventListener("click", toggleEmoji);
+  el.smile.addEventListener("click", () => {
+    // In the sheet the emojis are under the keyboard: this button swaps one for the other.
+    if (!sheetOpen()) toggleEmoji();
+    else if (document.activeElement === el.text) el.text.blur();
+    else el.text.focus({ preventScroll: true });
+  });
+  el.smile.addEventListener("mousedown", (event) => event.preventDefault());
   el.reel.addEventListener("scroll", () => {
     const index = Math.round(el.reel.scrollLeft / Math.max(1, el.reel.clientWidth));
     if (index !== current && items[index]) {
@@ -247,11 +257,7 @@ function fillWho(): void {
 
 /* What Instagram can make, and what is still missing for it */
 
-const FORMATS: Array<[Format, string, string]> = [
-  ["post", "Post", `Stays on your profile. One photo, or up to ${MAX_ITEMS} to swipe through.`],
-  ["reel", "Reel", "One video, full screen. It stays on your profile."],
-  ["story", "Story", "Full screen, and gone after 24 hours. It has no caption."],
-];
+const FORMATS: Array<[Format, string]> = [["post", "Post"], ["reel", "Reel"], ["story", "Story"]];
 const named = (id: Format): string => FORMATS.find((entry) => entry[0] === id)![1];
 
 /** Instagram would refuse or change these, so the page says so first and offers the way out. */
@@ -282,7 +288,7 @@ const choose = (): void => el.file.click();
 app.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button");
   if (!button || busy) return;
-  const { shape: picked, format: kind, when, item, action } = { ...button.dataset, action: button.dataset.do } as Record<string, string | undefined>;
+  const { shape: picked, format: kind, when, item, sheet, action } = { ...button.dataset, action: button.dataset.do } as Record<string, string | undefined>;
   if (picked) {
     if (format === "story") storyFill = picked !== "auto";
     else [shape, shapePicked] = [picked as Shape, true];
@@ -297,10 +303,13 @@ app.addEventListener("click", (event) => {
     if (later && (again || !asked)) pickTime(!asked);
   } else if (item) {
     show(items.findIndex((entry) => entry.key === Number(item)));
-  } else if (action === "more") choose();
+  } else if (sheet) openSheet(sheet as Sheet);
+  else if (action === "shut") shut();
+  else if (action === "more") choose();
   else if (action === "prev") show(current - 1);
   else if (action === "next") show(current + 1);
   else if (action === "restore") restore();
+  else if (action === "when") pickTime();
   else if (action === "play") playPause(button);
   else if (action === "remove") void remove();
   else if (action === "left") move(-1);
@@ -309,12 +318,41 @@ app.addEventListener("click", (event) => {
 });
 
 document.addEventListener("pointerdown", (event) => {
-  if (el?.emoji?.isConnected && !el.emoji.hidden && !(event.target as Element).closest(".igmcp-words")) toggleEmoji();
+  if (el?.emoji?.isConnected && !el.emoji.hidden && !sheetOpen() && !(event.target as Element).closest(".igmcp-words")) toggleEmoji();
 });
+
+/* On a phone every setting is a sheet over the page, opened from the bar, so there is nothing to scroll to. */
+type Sheet = "media" | "fit" | "write";
+const wide = matchMedia("(min-width: 60rem)");
+const sheetOpen = (): boolean => el.rest.classList.contains("is-open");
+function openSheet(name: Sheet): void {
+  if (!items.length && name === "media") return choose();
+  if (!items.length && name === "fit") return askForMedia();
+  hush();
+  el.rest.dataset.sheet = name;
+  el.sheetName.textContent = { media: format === "reel" ? "Your video" : "Your photos and videos", fit: `How the ${format === "reel" ? "video" : "photo"} fits`, write: "Caption" }[name];
+  setSheet(true);
+  if (name !== "write" || format === "story") return el.rest.focus();
+  // The emojis wait where the keyboard comes up, the way a chat app has them.
+  if (el.emoji.hidden) toggleEmoji();
+  el.text.focus({ preventScroll: true });
+}
+function setSheet(open: boolean): void {
+  el.rest.classList.toggle("is-open", open);
+  for (const node of [".igmcp-kind", ".igmcp-show", '[data-el="dock"]']) app.querySelector<HTMLElement>(node)!.inert = open;
+}
+function shut(): void {
+  if (!el?.rest?.isConnected || !sheetOpen()) return;
+  setSheet(false);
+  if (!el.emoji.hidden) toggleEmoji();
+  el.dock.querySelector<HTMLElement>(`[data-sheet="${el.rest.dataset.sheet}"]`)?.focus({ preventScroll: true });
+}
+wide.addEventListener("change", shut);
+document.addEventListener("keydown", (event) => event.key === "Escape" && shut());
 
 function writeWords(): void {
   if (format === "story") return;
-  el.text.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (!wide.matches) return openSheet("write");
   el.text.focus({ preventScroll: true });
 }
 
@@ -534,6 +572,7 @@ function drawMedia(): void {
   const any = items.length > 0;
   el.add.hidden = any;
   el.rest.classList.toggle("is-empty", !any);
+  if (!any && el.rest.dataset.sheet !== "write") shut();
   el.space.classList.toggle("is-full", items.length >= MAX_ITEMS);
   el.reel.replaceChildren(
     ...items.map((item) => {
@@ -643,7 +682,7 @@ function cutOff(photo: Item): string {
 function drawWords(): void {
   const text = $<HTMLTextAreaElement>("text").value.trim();
   for (const node of [el.words, app.querySelector<HTMLElement>("[data-words]")!]) {
-    node.textContent = text || "Write a caption";
+    node.textContent = text || "Add a caption";
     node.classList.toggle("is-hint", !text);
   }
 }
@@ -739,48 +778,100 @@ function toggleEmoji(): void {
   const open = el.emoji.hidden;
   el.emoji.hidden = !open;
   el.smile.setAttribute("aria-expanded", String(open));
-  if (!open || el.emoji.childElementCount) return;
-  const tabs = document.createElement("div");
-  tabs.className = "igmcp-emoji__tabs";
-  tabs.setAttribute("role", "tablist");
-  const grid = document.createElement("div");
-  grid.className = "igmcp-emoji__grid";
-  const fill = (index: number): void => {
-    [...tabs.children].forEach((tab, i) => tab.setAttribute("aria-selected", String(i === index)));
-    const list = index === 0 ? [...new Set([...recent(), ...EMOJI[0]!.items])] : EMOJI[index]!.items;
+  if (!open) return;
+  if (!el.emoji.childElementCount) buildEmoji();
+  const search = el.emoji.querySelector("input")!;
+  search.value = "";
+  search.dispatchEvent(new Event("input"));
+  // On a phone the keyboard would cover the pictures before anybody has looked at them.
+  if (!sheetOpen() && matchMedia("(pointer: fine)").matches) search.focus({ preventScroll: true });
+}
+
+function buildEmoji(): void {
+  el.emoji.innerHTML = `<label class="igmcp-emoji__find">${I.find}<input type="search" placeholder="Search: cake, happy, Poland" aria-label="Search emojis" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label><div class="igmcp-emoji__tabs" role="tablist"></div><div class="igmcp-emoji__grid"></div>`;
+  const [search, tabs, grid] = [el.emoji.querySelector("input")!, el.emoji.querySelector(".igmcp-emoji__tabs")!, el.emoji.querySelector(".igmcp-emoji__grid")!];
+  let groups: EmojiGroup[] = [popular];
+  const note = (text: string): void => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    grid.replaceChildren(p);
+  };
+  const fill = (items: Emoji[]): void => {
     grid.replaceChildren(
-      ...list.map((emoji) => {
+      ...items.map(({ char, words }) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = emoji;
+        button.textContent = char;
+        if (words) button.title = words.split(" ").slice(0, 4).join(" ");
         return button;
       }),
     );
     grid.scrollTop = 0;
   };
-  EMOJI.forEach((group, index) => {
-    const tab = document.createElement("button");
-    tab.type = "button";
-    tab.textContent = group.tab;
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-label", group.name);
-    tab.addEventListener("click", () => fill(index));
-    tabs.append(tab);
-  });
-  grid.addEventListener("click", (event) => {
-    const button = (event.target as Element).closest("button");
-    if (!button) return;
-    type(button.textContent!);
+  const open = (index: number): void => {
+    search.value = "";
+    [...tabs.children].forEach((tab, i) => tab.setAttribute("aria-selected", String(i === index)));
+    const { items } = groups[index]!;
+    fill(index ? items : [...new Set([...recent(), ...items.map((item) => item.char)])].map((char) => ({ char, words: "" })));
+  };
+  const drawTabs = (): void => {
+    tabs.replaceChildren(
+      ...groups.map((group, index) => {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.textContent = group.tab;
+        tab.title = group.name;
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-label", group.name);
+        tab.addEventListener("click", () => open(index));
+        return tab;
+      }),
+    );
+  };
+  const find = (): void => {
+    if (!search.value.trim()) return open(0);
+    for (const tab of tabs.children) tab.setAttribute("aria-selected", "false");
+    if (groups.length === 1) return note("One moment");
+    const found = findEmoji(groups, search.value);
+    if (found.length) fill(found);
+    else note("Nothing found. Try another word.");
+  };
+  const load = (): void => {
+    loadEmoji(boot.emoji).then((rest) => {
+      groups = [popular, ...rest];
+      drawTabs();
+      find();
+    }, () => search.value.trim() && note("The search did not load. Check your internet and try again."));
+  };
+  const pick = (char: string): void => {
+    type(char);
     try {
-      localStorage.setItem(RECENT, JSON.stringify([...new Set([button.textContent!, ...recent()])].slice(0, 16)));
+      localStorage.setItem(RECENT, JSON.stringify([...new Set([char, ...recent()])].slice(0, 16)));
     } catch {
       // Private windows can refuse storage. Recent emojis are only a convenience.
     }
+  };
+  search.addEventListener("input", () => {
+    if (groups.length === 1) load();
+    find();
   });
-  // Keep the cursor in the caption while picking on a computer.
-  el.emoji.addEventListener("mousedown", (event) => event.preventDefault());
-  el.emoji.append(tabs, grid);
-  fill(0);
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const first = grid.querySelector("button");
+      if (first && search.value.trim()) pick(first.textContent!);
+    } else if (event.key === "Escape" && !sheetOpen()) {
+      toggleEmoji();
+      el.text.focus();
+    }
+  });
+  grid.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest("button");
+    if (button) pick(button.textContent!);
+  });
+  // Keep the cursor where it is while picking on a computer.
+  el.emoji.addEventListener("mousedown", (event) => event.target !== search && event.preventDefault());
+  drawTabs();
 }
 
 /* When */
@@ -791,11 +882,16 @@ function pickTime(first = false): void {
     value: at, maxDays: boot.max_days,
     onPick(value) {
       at = value;
-      asked = true;
+      later = asked = true;
       hush();
       refresh();
       saveSoon();
     },
+    onNow: later && asked ? () => {
+      later = false;
+      refresh();
+      saveSoon();
+    } : undefined,
     onClose(picked) {
       closedAt = Date.now();
       if (picked || !first) return;
@@ -806,14 +902,16 @@ function pickTime(first = false): void {
   });
 }
 
+let told = "";
 function refresh(): void {
   if (!el?.go?.isConnected) return;
   const wrong = mismatch();
   for (const button of app.querySelectorAll<HTMLElement>("button[data-format]")) {
     button.setAttribute("aria-pressed", String(button.dataset.format === format));
   }
-  el.about.textContent = wrong?.why ?? (switched || FORMATS.find((entry) => entry[0] === format)![2]);
-  el.about.classList.toggle("is-loud", Boolean(wrong || switched));
+  const why = wrong?.why ?? switched;
+  if (why && why !== told) say(why);
+  told = why;
   for (const button of app.querySelectorAll<HTMLElement>("[data-when]")) {
     button.setAttribute("aria-pressed", String((button.dataset.when === "later") === later));
   }
@@ -823,23 +921,34 @@ function refresh(): void {
   const go = $<HTMLButtonElement>("go");
   const uploading = items.find((item) => item.progress < 1);
   go.disabled = busy || sending || Boolean(uploading);
-  if (busy) go.textContent = "One moment";
+  // A computer has room for the whole sentence. In the bar on a phone the time already stands beside the button.
+  const label = (long: string, short = long, icon = ""): void => {
+    const [a, b] = [document.createElement("span"), document.createElement("span")];
+    a.textContent = long;
+    b.innerHTML = icon;
+    b.append(short);
+    go.replaceChildren(a, b);
+  };
+  if (busy) label("One moment", "Wait");
   else if (uploading) {
     const done = items.reduce((sum, item) => sum + item.progress, 0) / items.length;
-    go.textContent = `Uploading ${Math.round(done * 100)}%`;
-  } else if (sending) go.textContent = "Getting it ready";
-  else if (wrong) go.textContent = `Make it a ${named(wrong.to)}`;
+    label(`Uploading ${Math.round(done * 100)}%`, `${Math.round(done * 100)}%`);
+  } else if (sending) label("Getting it ready", "Wait");
+  else if (wrong) label(`Make it a ${named(wrong.to)}`);
   else {
     const verb = format === "post" ? "Post" : `Post ${named(format)}`;
-    go.textContent = later ? `${verb} ${sayDay(at)} at ${clock(at)}` : `${verb} now`;
+    label(later ? `${verb} ${sayDay(at)} at ${clock(at)}` : `${verb} now`, later ? "Schedule" : "Post", later ? I.day : I.share);
   }
   go.classList.toggle("is-waiting", !items.length);
-  el.barTime.textContent = later ? `${sayDay(at).replace(/^\w+,? (?=\d)/, "").replace(/^t/, "T")}, ${clock(at)}` : "Later";
+  el.many.textContent = items.length ? String(items.length) : "";
+  el.wrote.innerHTML = format !== "story" && $<HTMLTextAreaElement>("text").value.trim() ? I.tick : "";
+  el.barDay.textContent = later ? sayDay(at, true).replace(/^\w+day (?=\d)/, "") : "Right now";
+  el.barTime.textContent = later ? clock(at) : "Or pick a time";
   // The little sky and the phone show the moment the post goes out.
   const moment = later ? at : new Date();
   el.clock.textContent = clock(moment).replace(/\s?[AP]M$/i, "");
   paintSky(el.slotSky, minutesOf(moment));
-  paintSky(el.barSky, minutesOf(at));
+  paintSky(el.barSky, minutesOf(moment));
   paintSky(el.blank, minutesOf(moment));
   const ready = items.length > 0 && !uploading && !sending;
   const done = [ready && !wrong, format === "story" ? ready : Boolean($<HTMLTextAreaElement>("text").value.trim()), ready];
@@ -866,17 +975,18 @@ function hush(): void {
 
 /* The one button */
 
+function askForMedia(): void {
+  say(format === "reel" ? "Add a video first." : "Add a photo or a video first.");
+  // Point at the place to add it: the big box on a computer, the phone on a phone.
+  const box = [el.space, el.add].find((node) => node.offsetParent)!;
+  box.scrollIntoView({ block: "center", behavior: "smooth" });
+  box.animate([{ transform: "none" }, { transform: "scale(0.95)" }, { transform: "scale(1.03)" }, { transform: "none" }], { duration: 450, easing: "ease-out" });
+}
+
 async function go(): Promise<void> {
   if (busy) return;
   hush();
-  if (!items.length) {
-    say(format === "reel" ? "Add a video first." : "Add a photo or a video first.");
-    // Point at the place to add it: the big box on a computer, the phone on a phone.
-    const box = [el.space, el.add].find((node) => node.offsetParent)!;
-    box.scrollIntoView({ block: "center", behavior: "smooth" });
-    box.animate([{ transform: "none" }, { transform: "scale(0.95)" }, { transform: "scale(1.03)" }, { transform: "none" }], { duration: 450, easing: "ease-out" });
-    return;
-  }
+  if (!items.length) return askForMedia();
   const wrong = mismatch();
   if (wrong) return setFormat(wrong.to);
   const time = later ? at : null;
