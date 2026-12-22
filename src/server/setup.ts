@@ -44,19 +44,27 @@ export async function handleSetup(req: Request, url: URL): Promise<Response> {
 
   let appId = "";
   let configId = "";
+  let instagramLogin = false;
   try {
     const loginUrl = new URL((form.get("login_url") ?? "").trim());
+    // Instagram Login has no configuration: an empty config_id is what selects it (see loginMode).
+    instagramLogin = /^(www\.)?instagram\.com$/.test(loginUrl.hostname);
     appId = loginUrl.searchParams.get("client_id") ?? "";
     configId = loginUrl.searchParams.get("config_id") ?? "";
   } catch {
-    return show(key, { error: "That is not a Login URL. Copy the whole address that starts with https://www.facebook.com/dialog/oauth" });
+    return show(key, { error: "That is not a Login URL. Copy the whole address that starts with https://www.instagram.com/oauth/authorize or https://www.facebook.com/dialog/oauth" });
   }
-  if (!/^[0-9]{5,32}$/.test(appId) || !/^[0-9]{5,32}$/.test(configId)) {
+  if (instagramLogin) {
+    configId = "";
+    if (!/^[0-9]{5,32}$/.test(appId)) {
+      return show(key, { error: "The Login URL is missing client_id. Copy it again from the page API setup with Instagram login, under Business login settings." });
+    }
+  } else if (!/^[0-9]{5,32}$/.test(appId) || !/^[0-9]{5,32}$/.test(configId)) {
     return show(key, { error: "The Login URL is missing client_id or config_id. Copy it again from the page API setup with Unified login, after you have chosen a configuration." });
   }
   const appSecret = (form.get("app_secret") ?? "").trim();
   if (!/^[A-Za-z0-9]{16,128}$/.test(appSecret)) {
-    return show(key, { error: "That does not look like an app secret. It is a string of letters and numbers under App settings, Basic." });
+    return show(key, { error: "That does not look like an app secret. It is a string of letters and numbers on Meta, next to the app ID." });
   }
   const contactEmail = (form.get("contact_email") ?? "").trim();
   if (contactEmail && !/^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$/.test(contactEmail)) {
@@ -64,18 +72,21 @@ export async function handleSetup(req: Request, url: URL): Promise<Response> {
   }
 
   // Ask Meta whether this secret belongs to this app, so a mix-up shows here and not at the first login.
-  const query = new URLSearchParams({ client_id: appId, client_secret: appSecret, grant_type: "client_credentials" });
-  let check: { status: number; body: any };
-  try {
-    check = await httpJson(`${FB_GRAPH_URL}/${API_VERSION_PREFIX}oauth/access_token?${query.toString()}`, {
-      method: "GET",
-      headers: { accept: "application/json" },
-    });
-  } catch {
-    return show(key, { error: "Meta could not be reached to check these details. Nothing was saved. Please try again in a minute." });
-  }
-  if (check.status >= 400 || !check.body?.access_token) {
-    return show(key, { error: "Meta says this app secret does not belong to the app in the Login URL. Copy both again from the same app. Nothing was saved." });
+  // Meta has no such check for an Instagram app ID, so there a wrong secret shows at the first login.
+  if (!instagramLogin) {
+    const query = new URLSearchParams({ client_id: appId, client_secret: appSecret, grant_type: "client_credentials" });
+    let check: { status: number; body: any };
+    try {
+      check = await httpJson(`${FB_GRAPH_URL}/${API_VERSION_PREFIX}oauth/access_token?${query.toString()}`, {
+        method: "GET",
+        headers: { accept: "application/json" },
+      });
+    } catch {
+      return show(key, { error: "Meta could not be reached to check these details. Nothing was saved. Please try again in a minute." });
+    }
+    if (check.status >= 400 || !check.body?.access_token) {
+      return show(key, { error: "Meta says this app secret does not belong to the app in the Login URL. Copy both again from the same app. Nothing was saved." });
+    }
   }
 
   // The password may have changed while Meta was answering.
@@ -85,6 +96,6 @@ export async function handleSetup(req: Request, url: URL): Promise<Response> {
   await saveSetting("config_id", configId);
   await saveSetting("contact_email", contactEmail);
   await loadSettings();
-  log("info", "setup_saved", { app_id: appId, config_id: configId, contact_email_set: Boolean(contactEmail) });
+  log("info", "setup_saved", { app_id: appId, login: instagramLogin ? "instagram" : "unified", config_id: configId, contact_email_set: Boolean(contactEmail) });
   return show(SETUP_KEY, { saved: true });
 }

@@ -30,7 +30,7 @@ export const SESSION_TTL_S = 365 * 24 * 60 * 60;
 export const PASSWORD_MIN = 8;
 export const IG_SCOPES = env(
   "INSTAGRAM_SCOPES",
-  "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_insights",
+  "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_insights,instagram_business_manage_messages",
 );
 export const IG_API_VERSION = env("INSTAGRAM_API_VERSION", "v26.0");
 export const IG_AUTHORIZE_URL = env("IG_AUTHORIZE_URL", "https://www.instagram.com/oauth/authorize");
