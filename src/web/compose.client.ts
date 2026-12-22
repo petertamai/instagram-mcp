@@ -118,7 +118,7 @@ async function sendPatiently(path: string, blob: Blob, onProgress: (loaded: numb
 
 let el: Record<
   "file" | "add" | "addText" | "blank" | "blankText" | "slotSky" | "clock" | "zone" | "space" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "about" | "rest" |
-  "caption" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "sum" | "write" | "alert" | "said" | "restore" | "drop",
+  "caption" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "barSky" | "barTime" | "alert" | "said" | "restore" | "drop",
   HTMLElement
 >;
 const $ = <T extends HTMLElement>(name: keyof typeof el): T => el[name] as T;
@@ -196,7 +196,7 @@ function mountEditor(): void {
   </section>
 </div>
 </div>
-<div class="igmcp-go"><div class="igmcp-alert" data-el="alert" role="alert" hidden><span data-el="said"></span><button type="button" data-do="restore" data-el="restore">Undo</button></div><div><div class="igmcp-go__line"><p data-el="sum"></p><button type="button" data-do="words" data-el="write"></button></div><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
+<div class="igmcp-go"><div class="igmcp-alert" data-el="alert" role="alert" hidden><span data-el="said"></span><button type="button" data-do="restore" data-el="restore">Undo</button></div><div><div class="igmcp-tabs igmcp-go__when" role="group" aria-label="When to post"><button type="button" data-when="now">Now</button><button type="button" data-when="later"><span class="igmcp-sky" data-el="barSky">${SCENE}</span><span data-el="barTime"></span></button></div><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
 <div class="igmcp-drop" data-el="drop" hidden><div>${I.photo}<strong>Drop them here</strong><span>Photos and videos</span></div></div>
 </main>`;
   el = Object.fromEntries([...app.querySelectorAll<HTMLElement>("[data-el]")].map((node) => [node.dataset.el!, node])) as typeof el;
@@ -290,16 +290,16 @@ app.addEventListener("click", (event) => {
     saveSoon();
   } else if (kind) setFormat(kind as Format);
   else if (when) {
+    const again = later && when === "later";
     later = when === "later";
     refresh();
     saveSoon();
-    if (later && !asked) pickTime(true);
+    if (later && (again || !asked)) pickTime(!asked);
   } else if (item) {
     show(items.findIndex((entry) => entry.key === Number(item)));
   } else if (action === "more") choose();
   else if (action === "prev") show(current - 1);
   else if (action === "next") show(current + 1);
-  else if (action === "words") writeWords();
   else if (action === "restore") restore();
   else if (action === "play") playPause(button);
   else if (action === "remove") void remove();
@@ -643,7 +643,7 @@ function cutOff(photo: Item): string {
 function drawWords(): void {
   const text = $<HTMLTextAreaElement>("text").value.trim();
   for (const node of [el.words, app.querySelector<HTMLElement>("[data-words]")!]) {
-    node.textContent = text || "Your caption shows here";
+    node.textContent = text || "Write a caption";
     node.classList.toggle("is-hint", !text);
   }
 }
@@ -828,17 +828,18 @@ function refresh(): void {
     const done = items.reduce((sum, item) => sum + item.progress, 0) / items.length;
     go.textContent = `Uploading ${Math.round(done * 100)}%`;
   } else if (sending) go.textContent = "Getting it ready";
-  else if (!items.length) go.textContent = el.addText.textContent;
   else if (wrong) go.textContent = `Make it a ${named(wrong.to)}`;
   else {
     const verb = format === "post" ? "Post" : `Post ${named(format)}`;
     go.textContent = later ? `${verb} ${sayDay(at)} at ${clock(at)}` : `${verb} now`;
   }
-  el.sum.textContent = summary(Boolean(wrong));
+  go.classList.toggle("is-waiting", !items.length);
+  el.barTime.textContent = later ? `${sayDay(at).replace(/^\w+,? (?=\d)/, "").replace(/^t/, "T")}, ${clock(at)}` : "Later";
   // The little sky and the phone show the moment the post goes out.
   const moment = later ? at : new Date();
   el.clock.textContent = clock(moment).replace(/\s?[AP]M$/i, "");
   paintSky(el.slotSky, minutesOf(moment));
+  paintSky(el.barSky, minutesOf(at));
   paintSky(el.blank, minutesOf(moment));
   const ready = items.length > 0 && !uploading && !sending;
   const done = [ready && !wrong, format === "story" ? ready : Boolean($<HTMLTextAreaElement>("text").value.trim()), ready];
@@ -848,18 +849,6 @@ function refresh(): void {
     step.classList.toggle("is-done", ok);
     step.innerHTML = ok ? I.tick : step.dataset.step!;
   }
-  el.write.classList.toggle("is-off", !items.length || format === "story");
-  el.write.textContent = $<HTMLTextAreaElement>("text").value.trim() ? "Edit caption" : "Add a caption";
-}
-
-/** One plain line above the button: what is about to happen. */
-function summary(wrong: boolean): string {
-  if (!items.length) return "Nothing is posted until you press Post";
-  if (wrong) return "This does not fit yet";
-  const photos = items.filter((item) => item.kind === "photo").length;
-  const count = (n: number, word: string): string[] => (n ? [`${n} ${word}${n > 1 ? "s" : ""}`] : []);
-  const what = [...count(photos, "photo"), ...count(items.length - photos, "video")].join(", ");
-  return later ? `${what}. Not scheduled yet` : what;
 }
 
 let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -880,7 +869,14 @@ function hush(): void {
 async function go(): Promise<void> {
   if (busy) return;
   hush();
-  if (!items.length) return choose();
+  if (!items.length) {
+    say(format === "reel" ? "Add a video first." : "Add a photo or a video first.");
+    // Point at the place to add it: the big box on a computer, the phone on a phone.
+    const box = [el.space, el.add].find((node) => node.offsetParent)!;
+    box.scrollIntoView({ block: "center", behavior: "smooth" });
+    box.animate([{ transform: "none" }, { transform: "scale(0.95)" }, { transform: "scale(1.03)" }, { transform: "none" }], { duration: 450, easing: "ease-out" });
+    return;
+  }
   const wrong = mismatch();
   if (wrong) return setFormat(wrong.to);
   const time = later ? at : null;
