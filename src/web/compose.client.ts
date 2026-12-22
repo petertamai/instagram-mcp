@@ -6,26 +6,36 @@ import { clock, openPicker, sayDay, tomorrowAtNine, zone } from "./picker";
 
 type Status = "draft" | "queued" | "scheduled" | "working" | "posted" | "failed";
 type Shape = "auto" | "portrait" | "square" | "wide";
-interface ServerMedia { id: string; kind: "photo" | "video"; width: number; height: number; ready: boolean }
+type Format = "post" | "reel" | "story";
+interface ServerMedia { id: string; kind: "photo" | "video"; width: number; height: number; duration: number | null; ready: boolean }
 interface ServerPost {
-  status: Status; caption: string; shape: Shape; publish_at: string | null; error: string | null; permalink: string | null; media: ServerMedia[];
+  status: Status; caption: string; shape: Shape; format: Format; publish_at: string | null; error: string | null; permalink: string | null; media: ServerMedia[];
 }
 interface Item {
-  key: number; id: string | null; kind: "photo" | "video"; width: number; height: number; src: string; progress: number; removed: boolean;
+  key: number; id: string | null; kind: "photo" | "video"; width: number; height: number; duration: number; src: string; progress: number; removed: boolean;
 }
 
 const CAPTION_MAX = 2200;
-const MAX_ITEMS = 10;
+const MAX_ITEMS = 20;
+const STORY = 9 / 16;
 const app = document.getElementById("app")!;
 const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; max_days: number; post: ServerPost };
 let post = boot.post;
 let nextKey = 1;
 let items: Item[] = [];
 let current = 0;
+let format: Format = post.format;
+/** The shape of a feed post. Until someone picks one, it follows the first photo. */
 let shape: Shape = post.shape;
+let shapePicked = post.media.length > 0;
+let storyFill = post.format === "story" && post.shape !== "auto";
+/** Said once, when the page changed the format by itself. */
+let switched = "";
 let later = Boolean(post.publish_at && Date.parse(post.publish_at) > Date.now() + 60_000);
 let at = later ? new Date(post.publish_at!) : tomorrowAtNine();
 let asked = later;
+/** When the time picker closed. A second tap on its button must not land on the Post button behind it. */
+let closedAt = 0;
 let busy = false;
 let sending = false;
 let poll: ReturnType<typeof setTimeout> | undefined;
@@ -36,6 +46,14 @@ const I = {
   photo: svg('<rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M12 8.5v7M8.5 12h7"/>'),
   tick: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  post: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><circle cx="9" cy="9" r="1.6"/><path d="M4 17l4.5-4 3.5 3 3.5-4 5 5"/>'),
+  reel: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M10 9v6l5-3z"/>'),
+  story: svg('<path d="M12 3a9 9 0 0 1 9 9M21 12a9 9 0 0 1-3 6.7M15 20.5a9 9 0 0 1-6 0M6 18.7A9 9 0 0 1 3 12M3 12a9 9 0 0 1 9-9"/><path d="M12 8.5v7M8.5 12h7"/>'),
+  heart: svg('<path d="M12 20S3.5 15 3.5 8.8A4.6 4.6 0 0 1 12 6.4a4.6 4.6 0 0 1 8.5 2.4C20.5 15 12 20 12 20z"/>'),
+  talk: svg('<path d="M20.5 12a8.5 8.5 0 1 0-3.4 6.8l3.4 1.2-1-3.4a8.500 8.500 0 0 0 1-4.600z"/>'),
+  share: svg('<path d="M21 3L10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z"/>'),
+  keep: svg('<path d="M6 3.500h12v17l-6-4.500-6 4.500z"/>'),
+  play: svg('<path fill="currentColor" d="M8 5v14l11-7z"/>'),
   left: svg('<path d="M15 5l-7 7 7 7"/>'),
   right: svg('<path d="M9 5l7 7-7 7"/>'),
   day: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M8 3v4M16 3v4M3.5 10.5h17"/>'),
@@ -99,54 +117,81 @@ async function sendPatiently(path: string, blob: Blob, onProgress: (loaded: numb
 /* The editing screen */
 
 let el: Record<
-  "file" | "add" | "frame" | "reel" | "count" | "strip" | "tools" | "shape" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "alert" | "filled",
+  "file" | "add" | "addText" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "about" | "rest" |
+  "caption" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "sum" | "write" | "alert" | "said" | "restore" | "drop",
   HTMLElement
 >;
 const $ = <T extends HTMLElement>(name: keyof typeof el): T => el[name] as T;
 
-const who = `<div class="igmcp-who"><span class="igmcp-who__pic"></span><span class="igmcp-who__name"></span></div>`;
+const pic = `<span class="igmcp-who__pic"></span>`;
+const name = `<span class="igmcp-who__name"></span>`;
+const who = `<div class="igmcp-who">${pic}<span><small>Posting to</small>${name}</span></div>`;
 
 function mountEditor(): void {
   clearTimeout(poll);
   app.innerHTML = `${who}
 <main class="igmcp-post">
-<section aria-label="Photos and video">
-  <input data-el="file" type="file" accept="image/*,video/mp4,video/quicktime,.mov,.heic,.heif" multiple hidden>
-  <button class="igmcp-add" type="button" data-el="add">${I.photo}<span>Add photos<br>or a video</span></button>
-  <div data-el="filled" hidden>
-    <div class="igmcp-frame" data-el="frame"><div class="igmcp-reel" data-el="reel" tabindex="0" aria-label="Preview"></div><span class="igmcp-count" data-el="count"></span></div>
+<section class="igmcp-kind" aria-label="What to post">
+  <div class="igmcp-tabs" role="group" aria-label="What to post">${FORMATS.map(([id, label]) => `<button type="button" data-format="${id}">${I[id]}${label}</button>`).join("")}</div>
+  <p data-el="about" role="status"></p>
+</section>
+<section class="igmcp-show" aria-label="How it looks on Instagram">
+  <input data-el="file" type="file" hidden>
+  <div class="igmcp-phone" data-el="phone">
+    <div class="igmcp-ig__top">${pic}${name}<b>•••</b></div>
+    <div class="igmcp-ig__stage" data-el="stage">
+      <div class="igmcp-reel" data-el="reel" tabindex="0" aria-label="Preview"></div>
+      <button class="igmcp-add" type="button" data-el="add">${I.photo}<span data-el="addText"></span><small>or drag them here</small></button>
+      <span class="igmcp-count" data-el="count"></span>
+      <button type="button" class="igmcp-ig__turn" data-do="prev" aria-label="One back">${I.left}</button><button type="button" class="igmcp-ig__turn is-next" data-do="next" aria-label="Next one">${I.right}</button>
+    </div>
+    <div class="igmcp-ig__under"><div class="igmcp-ig__icons">${I.heart}${I.talk}${I.share}<i data-el="dots"></i>${I.keep}</div><p>${name} <span data-el="words"></span></p><i class="igmcp-ig__ghost"></i></div>
+    <div class="igmcp-ig__reel"><div class="igmcp-ig__side">${I.heart}${I.talk}${I.share}<b>•••</b></div><div class="igmcp-ig__who">${pic}${name}</div><p data-words></p></div>
+    <div class="igmcp-ig__story"><div class="igmcp-ig__bars" data-el="bars"></div><div class="igmcp-ig__who">${pic}${name}<span>now</span></div><div class="igmcp-ig__reply"><span>Send message</span>${I.heart}${I.share}</div></div>
+  </div>
+  <p class="igmcp-small">How it looks on Instagram</p>
+</section>
+<div class="igmcp-side" data-el="rest" hidden>
+  <section aria-label="Photos and videos">
     <div class="igmcp-strip" data-el="strip"></div>
     <div class="igmcp-tools" data-el="tools">
       <button type="button" data-do="left" aria-label="Move earlier">${I.left}Move</button>
       <button type="button" data-do="remove">${I.bin}Remove</button>
       <button type="button" data-do="right" aria-label="Move later">Move${I.right}</button>
     </div>
-    <div class="igmcp-tabs igmcp-shape" data-el="shape" role="group" aria-label="Photo shape">
-      <button type="button" data-shape="auto">Original</button><button type="button" data-shape="portrait">Tall</button><button type="button" data-shape="square">Square</button><button type="button" data-shape="wide">Wide</button>
+  </section>
+  <section class="igmcp-fit" data-el="fit">
+    <h2>How the photo fits</h2>
+    <div class="igmcp-fit__tiles" data-el="tiles" role="group" aria-label="How the photo fits"></div>
+    <p data-el="asIs"></p>
+  </section>
+  <section>
+    <h2>Caption</h2>
+    <div class="igmcp-words" data-el="caption">
+      <textarea data-el="text" aria-label="Caption" placeholder="Write something nice" autocapitalize="sentences" enterkeyhint="enter"></textarea>
+      <div class="igmcp-bar"><button type="button" data-el="smile" aria-label="Emojis" aria-expanded="false">😊</button><button type="button" data-do="hash" aria-label="Add a hashtag">#</button><output data-el="left"></output></div>
+      <div class="igmcp-emoji" data-el="emoji" hidden></div>
+      <p class="igmcp-words__off">A Story has no caption. Want words on it? Write them on the photo first.</p>
     </div>
-  </div>
-</section>
-<div class="igmcp-side">
-  <section class="igmcp-words" aria-label="Caption">
-    <textarea data-el="text" aria-label="Caption" placeholder="Write something nice" autocapitalize="sentences" enterkeyhint="enter"></textarea>
-    <div class="igmcp-bar"><button type="button" data-el="smile" aria-label="Emojis" aria-expanded="false">😊</button><button type="button" data-do="hash" aria-label="Add a hashtag">#</button><output data-el="left"></output></div>
-    <div class="igmcp-emoji" data-el="emoji" hidden></div>
   </section>
   <section class="igmcp-when" aria-label="When to post">
+    <h2>When</h2>
     <div class="igmcp-tabs" role="group" aria-label="When to post"><button type="button" data-when="now">Now</button><button type="button" data-when="later">Later</button></div>
     <button class="igmcp-slot" type="button" data-el="slot">${I.day}<span><strong data-el="day"></strong><span data-el="hour"></span></span><b>Change</b></button>
   </section>
-  <div class="igmcp-go"><div><p class="igmcp-alert" data-el="alert" role="alert" hidden></p><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
 </div>
+<div class="igmcp-go"><div class="igmcp-alert" data-el="alert" role="alert" hidden><span data-el="said"></span><button type="button" data-do="restore" data-el="restore">Undo</button></div><div><div class="igmcp-go__line"><p data-el="sum"></p><button type="button" data-do="words" data-el="write"></button></div><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
+<div class="igmcp-drop" data-el="drop" hidden><div>${I.photo}<strong>Drop them here</strong><span>Photos and videos</span></div></div>
 </main>`;
   el = Object.fromEntries([...app.querySelectorAll<HTMLElement>("[data-el]")].map((node) => [node.dataset.el!, node])) as typeof el;
   fillWho();
 
   const text = $<HTMLTextAreaElement>("text");
   text.value = post.caption;
-  text.addEventListener("input", () => (grow(), counter(), saveSoon()));
+  text.addEventListener("input", () => (counter(), saveSoon(), drawWords(), refresh()));
+  for (const node of [el.words, app.querySelector<HTMLElement>("[data-words]")!]) node.addEventListener("click", writeWords);
 
-  el.slot.addEventListener("click", pickTime);
+  el.slot.addEventListener("click", () => pickTime());
 
   const file = $<HTMLInputElement>("file");
   file.addEventListener("change", () => {
@@ -154,66 +199,131 @@ function mountEditor(): void {
     file.value = "";
     void addFiles(files);
   });
-  el.add.addEventListener("click", () => file.click());
-  el.go.addEventListener("click", () => void go());
+  el.add.addEventListener("click", choose);
+  el.go.addEventListener("click", () => Date.now() - closedAt > 900 && void go());
   el.smile.addEventListener("click", toggleEmoji);
   el.reel.addEventListener("scroll", () => {
     const index = Math.round(el.reel.scrollLeft / Math.max(1, el.reel.clientWidth));
     if (index !== current && items[index]) {
       current = index;
+      drawTiles();
       marks();
     }
   }, { passive: true });
 
   if (post.error) say(post.error);
   drawMedia();
-  grow();
+  drawWords();
   counter();
   refresh();
 }
 
 function fillWho(): void {
-  app.querySelector(".igmcp-who__name")!.textContent = `@${boot.username}`;
-  const pic = app.querySelector<HTMLElement>(".igmcp-who__pic")!;
-  pic.textContent = boot.username.slice(0, 1).toUpperCase();
-  const img = new Image();
-  img.alt = "";
-  img.onload = () => pic.replaceChildren(img);
-  img.src = `${boot.base}/avatar`;
+  for (const node of app.querySelectorAll(".igmcp-who__name")) node.textContent = node.closest(".igmcp-phone") ? boot.username : `@${boot.username}`;
+  for (const node of app.querySelectorAll<HTMLElement>(".igmcp-who__pic")) {
+    node.textContent = boot.username.slice(0, 1).toUpperCase();
+    const img = new Image();
+    img.alt = "";
+    img.onload = () => node.replaceChildren(img);
+    img.src = `${boot.base}/avatar`;
+  }
 }
+
+/* What Instagram can make, and what is still missing for it */
+
+const FORMATS: Array<[Format, string, string]> = [
+  ["post", "Post", `Stays on your profile. One photo, or up to ${MAX_ITEMS} to swipe through.`],
+  ["reel", "Reel", "One video, full screen. It stays on your profile."],
+  ["story", "Story", "Full screen, and gone after 24 hours. It has no caption."],
+];
+const named = (id: Format): string => FORMATS.find((entry) => entry[0] === id)![1];
+
+/** Instagram would refuse or change these, so the page says so first and offers the way out. */
+function mismatch(): { why: string; to: Format } | null {
+  const one = items.length === 1 ? items[0]! : null;
+  if (!items.length) return null;
+  if (format === "post" && one?.kind === "video") return { why: "One video on its own is a Reel. Add a photo to make it a Post.", to: "reel" };
+  if (format === "reel" && one?.kind === "photo") return { why: "A Reel needs a video. A photo can be a Post or a Story.", to: "post" };
+  if (format === "reel" && !one) return { why: "A Reel is one video. All of these together make a Post.", to: "post" };
+  if (format === "story" && items.some((item) => item.duration > 60.5)) {
+    return { why: "A Story video can be 60 seconds at most.", to: one ? "reel" : "post" };
+  }
+  return null;
+}
+
+function setFormat(to: Format, why = ""): void {
+  format = to;
+  switched = why;
+  drawFrame();
+  marks();
+  refresh();
+  saveSoon();
+}
+
+const VIDEOS = "video/mp4,video/quicktime,.mov";
+const choose = (): void => el.file.click();
 
 app.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button");
   if (!button || busy) return;
-  const { shape: picked, when, item, action } = { ...button.dataset, action: button.dataset.do } as Record<string, string | undefined>;
+  const { shape: picked, format: kind, when, item, action } = { ...button.dataset, action: button.dataset.do } as Record<string, string | undefined>;
   if (picked) {
-    shape = picked as Shape;
-    layoutFrame();
-    marks();
-  } else if (when) {
+    if (format === "story") storyFill = picked !== "auto";
+    else [shape, shapePicked] = [picked as Shape, true];
+    drawFrame();
+    saveSoon();
+  } else if (kind) setFormat(kind as Format);
+  else if (when) {
     later = when === "later";
     refresh();
-    if (later && !asked) pickTime();
+    saveSoon();
+    if (later && !asked) pickTime(true);
   } else if (item) {
     show(items.findIndex((entry) => entry.key === Number(item)));
-  } else if (action === "more") $<HTMLInputElement>("file").click();
+  } else if (action === "more") choose();
+  else if (action === "prev") show(current - 1);
+  else if (action === "next") show(current + 1);
+  else if (action === "words") writeWords();
+  else if (action === "restore") restore();
+  else if (action === "play") playPause(button);
   else if (action === "remove") void remove();
   else if (action === "left") move(-1);
   else if (action === "right") move(1);
   else if (action === "hash") type("#");
 });
 
-for (const name of ["dragover", "dragleave", "drop"] as const) {
+document.addEventListener("pointerdown", (event) => {
+  if (el?.emoji?.isConnected && !el.emoji.hidden && !(event.target as Element).closest(".igmcp-words")) toggleEmoji();
+});
+
+function writeWords(): void {
+  if (format === "story") return;
+  el.text.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.text.focus({ preventScroll: true });
+}
+
+/* Dropping files anywhere on the page. The whole screen says so while a file is held over it. */
+const editing = (): boolean => Boolean(el?.go?.isConnected) && !busy;
+const holding = (on: boolean): void => void (el.drop.hidden = !on);
+for (const name of ["dragenter", "dragover"] as const) {
   addEventListener(name, (event) => {
-    if (!el || busy) return;
+    if (!(event as DragEvent).dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
-    app.classList.toggle("igmcp-drop", name === "dragover");
-    if (name === "drop") void addFiles([...((event as DragEvent).dataTransfer?.files ?? [])]);
+    if (editing()) holding(true);
   });
 }
+addEventListener("dragleave", (event) => {
+  if (editing() && !(event as DragEvent).relatedTarget) holding(false);
+});
+addEventListener("drop", (event) => {
+  event.preventDefault();
+  if (!editing()) return;
+  holding(false);
+  void addFiles([...((event as DragEvent).dataTransfer?.files ?? [])]);
+});
 document.addEventListener("paste", (event) => {
   const files = [...(event.clipboardData?.files ?? [])];
-  if (files.length && el && !busy) void addFiles(files);
+  if (files.length && editing()) void addFiles(files);
 });
 addEventListener("beforeunload", (event) => {
   if (items.some((item) => item.progress < 1)) event.preventDefault();
@@ -237,10 +347,13 @@ async function addFiles(files: File[]): Promise<void> {
         const ready = await prepare(file);
         item = {
           key: nextKey++, id: null, kind: ready.kind, width: ready.width, height: ready.height,
-          src: URL.createObjectURL(ready.blob), progress: 0, removed: false,
+          duration: ready.duration ?? 0, src: URL.createObjectURL(ready.blob), progress: 0, removed: false,
         };
         items.push(item);
+        if (items.length === 1) pickShape();
         drawMedia();
+        if (format === "post" && items.length === 1 && item.kind === "video") setFormat("reel", "One video on its own is a Reel, so we picked that.");
+        else if (format === "reel" && (items.length > 1 || item.kind === "photo")) setFormat("post", "That makes a Post, so we picked that.");
         await upload(item, ready);
       } catch (err) {
         if (item) drop(item);
@@ -282,21 +395,78 @@ function drop(item: Item): void {
   const index = items.indexOf(item);
   if (index < 0) return;
   items.splice(index, 1);
-  if (item.src.startsWith("blob:")) URL.revokeObjectURL(item.src);
   current = Math.max(0, Math.min(current, items.length - 1));
   drawMedia();
   refresh();
 }
 
+/** The photo removed last. The server forgets it only once the chance to bring it back is gone. */
+let gone: { item: Item; index: number } | null = null;
+
 async function remove(): Promise<void> {
   const item = items[current];
   if (!item) return;
-  const uploading = item.progress < 1;
-  item.removed = true;
-  drop(item);
+  await forget();
+  const index = items.indexOf(item);
+  if (index < 0) return;
   // A file still on its way is removed by the upload itself once it notices.
-  if (item.id && !uploading) await api(`media/${item.id}/remove`, "POST", {}).catch((err) => say((err as Error).message));
+  if (item.progress < 1) {
+    item.removed = true;
+    return drop(item);
+  }
+  gone = { item, index };
+  drop(item);
+  say(`${item.kind === "photo" ? "Photo" : "Video"} removed`, true);
 }
+
+function restore(): void {
+  if (!gone) return;
+  const { item, index } = gone;
+  gone = null;
+  hush();
+  items.splice(index, 0, item);
+  current = index;
+  drawMedia();
+  refresh();
+}
+
+async function forget(): Promise<void> {
+  const item = gone?.item;
+  gone = null;
+  if (!item) return;
+  if (item.src.startsWith("blob:")) URL.revokeObjectURL(item.src);
+  await api(`media/${item.id}/remove`, "POST", {});
+}
+
+/* Dragging the small pictures into another order, on a computer */
+let dragged: Item | undefined;
+const itemAt = (event: Event): Item | undefined => {
+  const key = (event.target as Element).closest?.<HTMLElement>("[data-item]")?.dataset.item;
+  return key ? items.find((item) => item.key === Number(key)) : undefined;
+};
+app.addEventListener("dragstart", (event) => {
+  dragged = itemAt(event);
+  if (dragged && event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+});
+app.addEventListener("dragover", (event) => {
+  const over = itemAt(event);
+  if (!dragged || !over) return;
+  event.preventDefault();
+  for (const node of el.strip.children) node.classList.toggle("is-target", over !== dragged && (node as HTMLElement).dataset.item === String(over.key));
+});
+app.addEventListener("drop", (event) => {
+  const over = itemAt(event);
+  if (!dragged || !over || over === dragged) return;
+  const to = items.indexOf(over);
+  items.splice(items.indexOf(dragged), 1);
+  items.splice(to, 0, dragged);
+  current = to;
+  drawMedia();
+});
+app.addEventListener("dragend", () => {
+  dragged = undefined;
+  for (const node of el.strip.children) node.classList.remove("is-target");
+});
 
 function move(by: number): void {
   const to = current + by;
@@ -309,12 +479,22 @@ function move(by: number): void {
 }
 
 const RATIO = { portrait: 4 / 5, square: 1, wide: 1.91 };
-function ratio(): number {
-  const first = items[0];
-  if (!first) return 1;
-  const own = first.width / first.height;
-  if (items.length === 1 && first.kind === "video") return Math.max(9 / 16, Math.min(1.91, own));
-  return shape === "auto" ? Math.max(4 / 5, Math.min(1.91, own)) : RATIO[shape];
+const between = (own: number): number => Math.max(RATIO.portrait, Math.min(RATIO.wide, own));
+/** The tallest one decides, so a new order never changes the shape. */
+const ownRatio = (): number => (items.length ? Math.min(...items.map((item) => item.width / item.height)) : 1);
+/** The shape people will see, as width divided by height. */
+function ratio(as: Shape = shape): number {
+  if (format !== "post") return STORY;
+  return as === "auto" ? between(ownRatio()) : RATIO[as];
+}
+const wholePhoto = (): boolean => (format === "story" ? !storyFill : shape === "auto");
+
+/** Phone photos are a touch taller than Instagram allows. Losing a sliver looks better than thin bars at the sides. */
+function pickShape(): void {
+  if (shapePicked) return;
+  const own = ownRatio();
+  const lost = 1 - Math.min(own, between(own)) / Math.max(own, between(own));
+  shape = lost === 0 || lost > 0.1 ? "auto" : own < 1 ? "portrait" : "wide";
 }
 
 function picture(item: Item, still: boolean): HTMLElement {
@@ -330,18 +510,30 @@ function picture(item: Item, still: boolean): HTMLElement {
   video.muted = true;
   video.playsInline = true;
   video.preload = "metadata";
-  if (!still) video.controls = true;
+  video.loop = !still;
   return video;
 }
 
 function drawMedia(): void {
   const any = items.length > 0;
   el.add.hidden = any;
-  el.filled.hidden = !any;
+  el.rest.hidden = !any;
   el.reel.replaceChildren(
     ...items.map((item) => {
       const slide = document.createElement("div");
-      slide.append(picture(item, false));
+      if (item.kind === "photo") {
+        const soft = picture(item, true);
+        soft.className = "igmcp-soft";
+        slide.append(soft, picture(item, false));
+        return slide;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "igmcp-play";
+      button.dataset.do = "play";
+      button.setAttribute("aria-label", "Play or pause");
+      button.innerHTML = I.play;
+      slide.append(picture(item, false), button);
       return slide;
     }),
   );
@@ -350,6 +542,7 @@ function drawMedia(): void {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.item = String(item.key);
+      button.draggable = items.length > 1;
       button.setAttribute("aria-label", `${item.kind === "photo" ? "Photo" : "Video"} ${index + 1}`);
       button.append(picture(item, true), document.createElement("i"));
       return button;
@@ -362,25 +555,98 @@ function drawMedia(): void {
     more.dataset.do = "more";
     more.setAttribute("aria-label", "Add more");
     more.innerHTML = I.plus;
-    el.strip.append(more);
+    const hint = document.createElement("small");
+    hint.textContent = "or drag more here";
+    el.strip.append(more, hint);
   }
   for (const node of el.tools.querySelectorAll<HTMLElement>('[data-do="left"],[data-do="right"]')) node.hidden = items.length < 2;
-  el.shape.hidden = !items.some((item) => item.kind === "photo");
-  layoutFrame();
+  drawFrame();
   show(current, true);
 }
 
-function layoutFrame(): void {
-  const r = ratio();
-  el.frame.style.aspectRatio = String(r);
-  el.frame.style.width = `min(100%, ${((innerWidth >= 960 ? 56 : 68) * r).toFixed(1)}vh)`;
+/** Puts the phone and the little pictures in the chosen format and shape. The phone itself never changes size. */
+function drawFrame(): void {
+  const any = items.length > 0;
+  el.phone.dataset.format = format;
+  // The photo library opens with only the things this format can hold.
+  $<HTMLInputElement>("file").accept = format === "reel" ? VIDEOS : `image/*,${VIDEOS},.heic,.heif`;
+  $<HTMLInputElement>("file").multiple = format !== "reel";
+  el.phone.classList.toggle("is-empty", !any);
+  el.phone.classList.toggle("is-whole", wholePhoto());
+  el.stage.style.aspectRatio = format === "post" ? String(any ? ratio() : 1) : "";
+  el.addText.textContent = { post: "Add photos or a video", reel: "Add a video", story: "Add a photo or a video" }[format];
+  el.caption.classList.toggle("is-off", format === "story");
+  $<HTMLTextAreaElement>("text").disabled = format === "story";
+  if (format === "story" && !el.emoji.hidden) toggleEmoji();
+  el.bars.replaceChildren(...items.map(() => document.createElement("i")));
+  el.dots.replaceChildren(...(items.length > 1 ? items.slice(0, 5).map(() => document.createElement("b")) : []));
+
+  drawTiles();
+}
+
+/** The choices, drawn with the photo that is showing in the phone. */
+function drawTiles(): void {
+  const photo = items[current]?.kind === "photo" ? items[current] : items.find((item) => item.kind === "photo");
+  const choices: Array<[Shape, string]> =
+    !photo || format === "reel" ? []
+    : format === "story" ? [["auto", "Whole photo"], ["portrait", "Fill the screen"]]
+    : [["auto", "Whole photo"], ["portrait", "Tall"], ["square", "Square"], ["wide", "Wide"]];
+  el.tiles.replaceChildren(
+    ...choices.map(([id, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.shape = id;
+      button.setAttribute("aria-pressed", String(format === "story" ? (id === "auto") !== storyFill : id === shape));
+      const box = document.createElement("span");
+      const r = ratio(id);
+      box.style.aspectRatio = String(r);
+      box.style.width = `${Math.min(1, r) * 100}%`;
+      box.classList.toggle("is-whole", id === "auto");
+      const soft = picture(photo!, true);
+      soft.className = "igmcp-soft";
+      box.append(soft, picture(photo!, true));
+      const frame = document.createElement("i");
+      frame.append(box);
+      button.append(frame, label);
+      return button;
+    }),
+  );
+  el.tiles.hidden = !choices.length;
+  el.asIs.textContent = choices.length ? cutOff(photo!) : "Your video goes out exactly as it is. Videos filmed upright fill the whole screen.";
+}
+
+/** Says in words what the chosen shape does to this photo. */
+function cutOff(photo: Item): string {
+  const lost = photo.width / photo.height / ratio();
+  if (wholePhoto() || Math.abs(lost - 1) < 0.01) return "Nothing is cut off.";
+  const much = Math.min(lost, 1 / lost) > 0.9 ? "A thin edge" : "Part of the photo";
+  return `${much} is cut off at the ${lost > 1 ? "sides" : "top and bottom"}.`;
+}
+
+function drawWords(): void {
+  const text = $<HTMLTextAreaElement>("text").value.trim();
+  for (const node of [el.words, app.querySelector<HTMLElement>("[data-words]")!]) {
+    node.textContent = text || "Your caption shows here";
+    node.classList.toggle("is-hint", !text);
+  }
+}
+
+function playPause(button: HTMLElement): void {
+  const video = button.parentElement!.querySelector("video")!;
+  video.muted = false;
+  video.onplay = () => button.classList.add("is-on");
+  video.onpause = () => button.classList.remove("is-on");
+  if (video.paused) void video.play().catch(() => undefined);
+  else video.pause();
 }
 
 function show(index: number, instant = false): void {
   if (!items[index]) return;
   current = index;
+  drawTiles();
   el.reel.scrollTo({ left: index * el.reel.clientWidth, behavior: instant ? "instant" : "smooth" });
   marks();
+  el.reel.querySelectorAll("video").forEach((video, i) => i !== index && video.pause());
 }
 addEventListener("resize", () => el?.reel?.isConnected && show(current, true));
 
@@ -396,18 +662,14 @@ function marks(): void {
   el.count.hidden = items.length < 2;
   (el.tools.querySelector('[data-do="left"]') as HTMLButtonElement).disabled = current === 0;
   (el.tools.querySelector('[data-do="right"]') as HTMLButtonElement).disabled = current >= items.length - 1;
-  for (const button of el.shape.querySelectorAll<HTMLElement>("[data-shape]")) {
-    button.setAttribute("aria-pressed", String(button.dataset.shape === shape));
+  for (const [name, off] of [["prev", current === 0], ["next", current >= items.length - 1]] as const) {
+    app.querySelector<HTMLElement>(`.igmcp-ig__turn[data-do="${name}"]`)!.hidden = off;
   }
+  [...el.bars.children].forEach((bar, i) => bar.classList.toggle("is-on", i <= current));
+  [...el.dots.children].forEach((dot, i) => dot.classList.toggle("is-on", i === Math.min(current, 4)));
 }
 
 /* Caption */
-
-function grow(): void {
-  const text = $<HTMLTextAreaElement>("text");
-  text.style.height = "auto";
-  text.style.height = `${text.scrollHeight}px`;
-}
 
 const captionLength = (): number => [...$<HTMLTextAreaElement>("text").value].length;
 
@@ -418,11 +680,19 @@ function counter(): void {
 }
 
 let saving: ReturnType<typeof setTimeout> | undefined;
+/** Everything chosen so far is kept as a draft, so a refresh or a closed page loses nothing. */
+function saveNow(): void {
+  clearTimeout(saving);
+  saving = undefined;
+  const body = JSON.stringify({ caption: $<HTMLTextAreaElement>("text").value, format, shape: shapeToSend(), when: later && at.getTime() > Date.now() + 90_000 ? at.toISOString() : null });
+  void fetch(`${boot.base}/save`, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => undefined);
+}
 function saveSoon(): void {
   clearTimeout(saving);
-  // Quietly kept as a draft. Publishing sends the caption again, so a miss here loses nothing.
-  saving = setTimeout(() => void api("save", "POST", { caption: $<HTMLTextAreaElement>("text").value }).catch(() => undefined), 700);
+  saving = setTimeout(saveNow, 400);
 }
+addEventListener("pagehide", () => saving && !busy && el?.go?.isConnected && saveNow());
+const shapeToSend = (): Shape => (format === "story" ? (storyFill ? "portrait" : "auto") : shape);
 
 function type(value: string): void {
   const text = $<HTMLTextAreaElement>("text");
@@ -496,26 +766,41 @@ function toggleEmoji(): void {
 
 /* When */
 
-function pickTime(): void {
-  asked = true;
+/** Closing the picker the first time means "never mind", so the post goes back to Now. */
+function pickTime(first = false): void {
   openPicker({
     value: at, maxDays: boot.max_days,
     onPick(value) {
       at = value;
+      asked = true;
       hush();
       refresh();
+      saveSoon();
+    },
+    onClose(picked) {
+      closedAt = Date.now();
+      if (picked || !first) return;
+      later = false;
+      refresh();
+      saveSoon();
     },
   });
 }
 
 function refresh(): void {
   if (!el?.go?.isConnected) return;
+  const wrong = mismatch();
+  for (const button of app.querySelectorAll<HTMLElement>("button[data-format]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.format === format));
+  }
+  el.about.textContent = wrong?.why ?? (switched || FORMATS.find((entry) => entry[0] === format)![2]);
+  el.about.classList.toggle("is-loud", Boolean(wrong || switched));
   for (const button of app.querySelectorAll<HTMLElement>("[data-when]")) {
     button.setAttribute("aria-pressed", String((button.dataset.when === "later") === later));
   }
   $<HTMLButtonElement>("slot").disabled = !later;
   el.day.textContent = later ? sayDay(at, true) : "Right away";
-  el.hour.textContent = later ? `${clock(at)}, ${zone()}` : "It goes out when you press the button";
+  el.hour.textContent = later ? `${clock(at)}, ${zone()}` : "As soon as you press Post";
   const go = $<HTMLButtonElement>("go");
   const uploading = items.find((item) => item.progress < 1);
   go.disabled = busy || sending || Boolean(uploading);
@@ -524,16 +809,38 @@ function refresh(): void {
     const done = items.reduce((sum, item) => sum + item.progress, 0) / items.length;
     go.textContent = `Uploading ${Math.round(done * 100)}%`;
   } else if (sending) go.textContent = "Getting it ready";
-  else if (!items.length) go.textContent = "Add a photo first";
-  else go.textContent = later ? `Post ${sayDay(at)} at ${clock(at)}` : "Post now";
+  else if (!items.length) go.textContent = el.addText.textContent;
+  else if (wrong) go.textContent = `Make it a ${named(wrong.to)}`;
+  else {
+    const verb = format === "post" ? "Post" : `Post ${named(format)}`;
+    go.textContent = later ? `${verb} ${sayDay(at)} at ${clock(at)}` : `${verb} now`;
+  }
+  el.sum.textContent = summary(Boolean(wrong));
+  el.write.classList.toggle("is-off", !items.length || format === "story");
+  el.write.textContent = $<HTMLTextAreaElement>("text").value.trim() ? "Edit caption" : "Add a caption";
 }
 
-function say(message: string): void {
-  el.alert.textContent = message;
+/** One plain line above the button: what is about to happen. */
+function summary(wrong: boolean): string {
+  if (!items.length) return "Nothing is posted until you press Post";
+  if (wrong) return "This does not fit yet";
+  const photos = items.filter((item) => item.kind === "photo").length;
+  const count = (n: number, word: string): string[] => (n ? [`${n} ${word}${n > 1 ? "s" : ""}`] : []);
+  const what = [...count(photos, "photo"), ...count(items.length - photos, "video")].join(", ");
+  return later ? `${what}. Not scheduled yet` : what;
+}
+
+let quiet: ReturnType<typeof setTimeout> | undefined;
+function say(message: string, undo = false): void {
+  clearTimeout(quiet);
+  quiet = setTimeout(hush, 9_000);
+  el.said.textContent = message;
+  el.restore.hidden = !undo;
   el.alert.hidden = false;
 }
 function hush(): void {
   if (el?.alert) el.alert.hidden = true;
+  void forget().catch(() => undefined);
 }
 
 /* The one button */
@@ -541,7 +848,9 @@ function hush(): void {
 async function go(): Promise<void> {
   if (busy) return;
   hush();
-  if (!items.length) return $<HTMLInputElement>("file").click();
+  if (!items.length) return choose();
+  const wrong = mismatch();
+  if (wrong) return setFormat(wrong.to);
   const time = later ? at : null;
   if (time && time.getTime() < Date.now() + 60_000) return say("That time has already passed. Pick a later one.");
   if (captionLength() > CAPTION_MAX) return say("The caption is too long. Make it a little shorter.");
@@ -549,20 +858,20 @@ async function go(): Promise<void> {
   refresh();
   clearTimeout(saving);
   try {
+    await forget();
     const r = ratio();
     for (const item of items) {
       if (item.kind !== "photo") continue;
       const img = await loadImage(item.src);
-      const [W, H] = [img.naturalWidth, img.naturalHeight];
-      const w = Math.min(W, H * r);
-      const h = Math.min(H, W / r);
-      const { blob } = await toJpeg(img, { x: (W - w) / 2, y: (H - h) / 2, w, h }, 1440, 1800);
+      const { blob } = await toJpeg(img, r, wholePhoto(), format === "story" ? 1080 : 1440, format === "story" ? 1920 : 1800);
       await sendPatiently(`media/${item.id}/final`, blob, () => undefined);
     }
     await api("order", "POST", { ids: items.map((item) => item.id) });
     const caption = $<HTMLTextAreaElement>("text").value;
-    await api("publish", "POST", { caption, shape, when: time?.toISOString() ?? null });
-    post = { ...post, status: time ? "scheduled" : "queued", caption, publish_at: time?.toISOString() ?? null, error: null };
+    await api("publish", "POST", {
+      caption, format, shape: shapeToSend(), when: time?.toISOString() ?? null,
+    });
+    post = { ...post, status: time ? "scheduled" : "queued", caption, publish_at: time?.toISOString() ?? null, error: null, format };
     busy = false;
     mountEnd();
   } catch (err) {
@@ -574,7 +883,7 @@ async function go(): Promise<void> {
 
 /* After pressing it */
 
-function mountEnd(undoFor = post.status === "queued" ? 5 : 0): void {
+function mountEnd(undoFor = post.status === "queued" ? 15 : 0): void {
   clearTimeout(poll);
   const when = post.publish_at ? new Date(post.publish_at) : null;
   const wait = when && when.getTime() > Date.now();
@@ -582,10 +891,10 @@ function mountEnd(undoFor = post.status === "queued" ? 5 : 0): void {
     queued: ["Posting", ""],
     working: wait ? ["Nearly time", `It goes out at ${clock(when)}.`] : ["Posting", "You can close this page. It will finish by itself."],
     scheduled: when ? [`${sayDay(when, true)} at ${clock(when)}`, "It will be posted by itself. You can close this page."] : ["Scheduled", ""],
-    posted: ["It's on Instagram", ""],
+    posted: [`Your ${named(post.format)} is on Instagram`, ""],
   };
   const [title, line] = words[post.status] ?? ["Posting", ""];
-  app.innerHTML = `${who}<main class="igmcp-end"><div class="igmcp-print"></div><h1 tabindex="-1"></h1><p class="igmcp-lead"></p><a class="igmcp-btn" target="_blank" rel="noopener" hidden>See it</a><button class="igmcp-btn igmcp-btn--plain" type="button" hidden></button></main>`;
+  app.innerHTML = `${who}<main class="igmcp-end"><div class="igmcp-print"></div><h1 tabindex="-1"></h1><p class="igmcp-lead"></p><div class="igmcp-end__act"><a class="igmcp-btn" target="_blank" rel="noopener" hidden>See it</a><button class="igmcp-btn igmcp-btn--plain" type="button" hidden></button></div></main>`;
   fillWho();
   const print = app.querySelector<HTMLElement>(".igmcp-print")!;
   const h1 = app.querySelector("h1")!;
@@ -611,29 +920,38 @@ function mountEnd(undoFor = post.status === "queued" ? 5 : 0): void {
 
   const canUndo = post.status === "scheduled" || (post.status === "queued" && undoFor > 0);
   undo.hidden = !canUndo;
-  undo.textContent = post.status === "scheduled" ? "Change it" : "Undo";
+  undo.textContent = post.status === "scheduled" ? "Change it" : "Stop, do not post";
   undo.onclick = async () => {
     undo.disabled = true;
     clearInterval(tick);
     try {
       await api("undo", "POST", {});
+      const booked = post.status === "scheduled";
       post = { ...post, status: "draft" };
       mountEditor();
+      say(booked ? "It is no longer scheduled. Press the yellow button when you are ready." : "Stopped. Nothing was posted.");
     } catch (err) {
       undo.hidden = true;
       lead.textContent = (err as Error).message;
     }
   };
-  let left = undoFor;
-  const tick = setInterval(() => {
-    if (post.status !== "queued" || --left <= 0) {
-      clearInterval(tick);
-      if (post.status === "queued" && undo.isConnected) {
-        undo.hidden = true;
-        lead.textContent = "You can close this page. It will finish by itself.";
-      }
+  // Counting down out loud: nothing is public until it reaches zero.
+  const end = Date.now() + undoFor * 1000;
+  const count = (): void => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (post.status === "queued" && left > 0) {
+      h1.textContent = `Posting in ${left}`;
+      lead.textContent = "Not on Instagram yet.";
+      return;
     }
-  }, 1000);
+    clearInterval(tick);
+    if (post.status !== "queued" || !undo.isConnected) return;
+    undo.hidden = true;
+    h1.textContent = "Posting";
+    lead.textContent = "You can close this page. It will finish by itself.";
+  };
+  const tick = setInterval(count, 250);
+  if (canUndo && post.status === "queued") count();
 
   if (post.status !== "posted") poll = setTimeout(check, post.status === "scheduled" ? 20_000 : 2_500);
 }
@@ -645,6 +963,9 @@ async function check(): Promise<void> {
     post = next;
     if (next.status === "failed" || next.status === "draft") {
       later = false;
+      // Stories that did go out are no longer part of the draft.
+      items = items.filter((item) => next.media.some((media) => media.id === item.id));
+      current = 0;
       return mountEditor();
     }
     if (changed) return mountEnd(0);
@@ -658,7 +979,7 @@ items = post.media
   .filter((media) => media.ready)
   .map((media) => ({
     key: nextKey++, id: media.id, kind: media.kind, width: media.width, height: media.height,
-    src: `${boot.base}/media/${media.id}`, progress: 1, removed: false,
+    duration: media.duration ?? 0, src: `${boot.base}/media/${media.id}`, progress: 1, removed: false,
   }));
 if (post.status === "draft" || post.status === "failed") mountEditor();
 else mountEnd(0);

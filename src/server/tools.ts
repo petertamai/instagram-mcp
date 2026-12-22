@@ -4,7 +4,7 @@ import { log } from "./log";
 import { deleteUserData, sql } from "./db";
 import { InstagramError, type Api, graph, type IgUser } from "./instagram";
 import {
-  checkCaption, checkTime, createPost, deletePost, linkFor, mediaOf, publicPost, queuePost, unqueuePost, type PostRow,
+  checkCaption, checkTime, createPost, deletePost, FORMATS, linkFor, mediaOf, publicPost, queuePost, unqueuePost, type PostRow,
 } from "./posts";
 
 export class ToolInputError extends Error {}
@@ -370,10 +370,11 @@ export const TOOLS: ToolDef[] = [
     name: "create_post_link",
     title: "Make a private link for adding photos or a video",
     description:
-      "The easiest way to post. Creates a draft and returns a private web page where the user adds photos or a video from their phone or computer, edits the caption and taps Post now or picks a time. Use it whenever the user wants to post or schedule something and the files are not already at public https addresses. Write the caption yourself when the user described the post, and pass publish_at when they named a time. Give the user the link as a clickable link and nothing more to read. Nothing is posted until they press the button on that page.",
+      "The easiest way to post. Creates a draft and returns a private web page where the user adds photos or a video from their phone or computer, edits the caption and taps Post now or picks a time. It makes feed posts, carousels, Reels and Stories, and shows how each will look on Instagram. Use it whenever the user wants to post or schedule something and the files are not already at public https addresses. Write the caption yourself when the user described the post, and pass publish_at when they named a time. Give the user the link as a clickable link and nothing more to read. Nothing is posted until they press the button on that page.",
     inputSchema: obj({
       caption: { type: "string", maxLength: 2200, description: "Suggested caption, including emojis and hashtags. The user can edit it." },
       publish_at: { type: "string", description: "Suggested time as ISO 8601 with a time zone offset, for example 2027-01-15T09:00:00+07:00. Leave out to post straight away." },
+      format: { type: "string", enum: [...FORMATS], description: "What to make: post (one photo, or a carousel), reel (one video) or story (gone after 24 hours, no caption). The user can change it. Default post." },
     }),
     annotations: WRITE,
     handler: async (ctx, args) => {
@@ -383,6 +384,7 @@ export const TOOLS: ToolDef[] = [
         ctx.user.ig_user_id,
         checkCaption(argString(args, "caption", { max: 10_000 }) ?? ""),
         time ? checkTime(time) : null,
+        FORMATS.find((name) => name === args.format) ?? "post",
       );
       return {
         link: linkFor(post),
@@ -534,13 +536,13 @@ export const TOOLS: ToolDef[] = [
     name: "publish_carousel",
     title: "Publish a carousel",
     description:
-      "Publish a carousel post of 2 to 10 photos and videos. Each item needs a public https address. This posts publicly once Instagram has processed every item.",
+      "Publish a carousel post of 2 to 20 photos and videos. Each item needs a public https address. This posts publicly once Instagram has processed every item.",
     inputSchema: obj(
       {
         items: {
           type: "array",
           minItems: 2,
-          maxItems: 10,
+          maxItems: 20,
           description: "The slides, in order.",
           items: {
             type: "object",
@@ -559,8 +561,8 @@ export const TOOLS: ToolDef[] = [
     annotations: WRITE,
     handler: async (ctx, args) => {
       const items = args.items;
-      if (!Array.isArray(items) || items.length < 2 || items.length > 10) {
-        throw new ToolInputError('"items" must be a list of 2 to 10 slides');
+      if (!Array.isArray(items) || items.length < 2 || items.length > 20) {
+        throw new ToolInputError('"items" must be a list of 2 to 20 slides');
       }
       const caption = argString(args, "caption", { max: 2200 });
       const children: string[] = [];

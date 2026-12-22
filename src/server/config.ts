@@ -81,7 +81,7 @@ export const storageConfigured = (): boolean =>
 export const DRAFT_TTL_DAYS = 7;
 export const MAX_SCHEDULE_DAYS = 60;
 export const MAX_OPEN_POSTS = 60;
-export const MAX_ITEMS = 10;
+export const MAX_ITEMS = 20;
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 export const PART_BYTES = 8 * 1024 * 1024;

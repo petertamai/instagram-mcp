@@ -108,6 +108,7 @@ export async function initDatabase(): Promise<void> {
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     )`;
+  await sql`alter table posts add column if not exists format text not null default 'post'`;
   await sql`create index if not exists posts_due_idx on posts (next_run_at) where status in ('queued', 'scheduled', 'working')`;
   await sql`create index if not exists posts_user_idx on posts (ig_user_id, created_at desc)`;
   await sql`

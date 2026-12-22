@@ -80,7 +80,7 @@ const SCENE = `<span class="igmcp-sky__stars"></span><span class="igmcp-sky__clo
 
 /* The picker */
 
-export function openPicker(options: { value: Date; maxDays: number; onPick(value: Date): void }): void {
+export function openPicker(options: { value: Date; maxDays: number; onPick(value: Date): void; onClose(picked: boolean): void }): void {
   const last = new Date(Date.now() + options.maxDays * 86_400_000 - 60_000);
   /** The first moment that can still be chosen, on a five minute mark. */
   const soonest = (): Date => new Date(Math.ceil((Date.now() + 180_000) / 300_000) * 300_000);
@@ -247,8 +247,7 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
     ui.sky!.style.setProperty("--past", String(daysApart(value, first) === 0 ? minutesOf(first) / DAY_MINUTES : 0));
     ui.sky!.classList.toggle("has-past", daysApart(value, new Date()) === 0);
     ui.hint!.textContent = moved ? "That time has passed. This is the soonest." : zone();
-    ui.done!.textContent = `${sayDay(value, true)} at ${clock(value)}`;
-    ui.done!.setAttribute("aria-label", `Use ${ui.done!.textContent}`);
+    ui.done!.textContent = `Choose ${sayDay(value)} at ${clock(value)}`;
     for (const { button, date } of quick) button.setAttribute("aria-pressed", String(date.getTime() === value.getTime()));
   }
   range.addEventListener("input", () => setMinutes(Number(range.value)));
@@ -279,10 +278,15 @@ export function openPicker(options: { value: Date; maxDays: number; onPick(value
   let outside = false;
   dialog.addEventListener("pointerdown", (event) => (outside = event.target === dialog));
   dialog.addEventListener("click", (event) => event.target === dialog && outside && close());
-  dialog.addEventListener("close", () => dialog.remove());
+  let picked = false;
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    options.onClose(picked);
+  });
   ui.done!.addEventListener("click", () => {
     const first = soonest();
     if (value.getTime() < Date.now() + 90_000) return choose(first);
+    picked = true;
     options.onPick(value);
     close();
   });

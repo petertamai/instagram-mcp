@@ -4,7 +4,7 @@
 import { sql, trashMedia } from "./db";
 import { graph, InstagramError, instagramTokenFor, type Api, type IgUser } from "./instagram";
 import { errorMessage, log } from "./log";
-import { loadUser, mediaOf, type PostRow } from "./posts";
+import { loadUser, mediaOf, type MediaRow, type PostRow } from "./posts";
 import { abortMultipart, deleteObject, presignedUrl } from "./storage";
 
 interface Steps {
@@ -12,6 +12,8 @@ interface Steps {
   container?: string;
   sent?: boolean;
   checks?: number;
+  /** Stories go out one by one: how many are already on Instagram. */
+  part?: number;
 }
 
 const TICK_MS = 2_000;
@@ -59,10 +61,19 @@ async function advance(post: PostRow, user: IgUser): Promise<void> {
     return item.kind === "photo" ? { image_url: url } : { video_url: url };
   };
   const endpoint = `${user.ig_user_id}/media`;
+  const part = steps.part ?? 0;
+  const again: Steps = post.format === "story" ? { part } : {};
+  const published = (id: string | null): Promise<void> =>
+    post.format === "story" && part + 1 < media.length ? save(post, { part: part + 1 }, later(0)) : markPosted(post, api, id);
   steps.checks = (steps.checks ?? 0) + 1;
   if (steps.checks > MAX_CHECKS) throw new PublishFailed("Instagram took too long to process this post.");
 
   if (!steps.container) {
+    if (post.format === "story") {
+      const res = await graph(api, "POST", endpoint, { ...source(media[part]!), media_type: "STORIES" });
+      steps.container = String(res.id);
+      return save(post, steps, later(3));
+    }
     if (media.length === 1) {
       const item = media[0]!;
       const res = await graph(api, "POST", endpoint, {
@@ -100,8 +111,8 @@ async function advance(post: PostRow, user: IgUser): Promise<void> {
 
   const state = await containerState(api, steps.container);
   // A crash or a lost reply after sending ends up here: Instagram's own state says whether it went out.
-  if (state === "PUBLISHED") return markPosted(post, api, null);
-  if (state === "EXPIRED") return save(post, {}, later(1));
+  if (state === "PUBLISHED") return published(null);
+  if (state === "EXPIRED") return save(post, again, later(1));
   if (state !== "FINISHED") return save(post, steps, later(steps.checks < 30 ? 5 : 20));
   if (post.publish_at && new Date(post.publish_at).getTime() > Date.now()) {
     return save(post, steps, new Date(post.publish_at));
@@ -114,7 +125,7 @@ async function advance(post: PostRow, user: IgUser): Promise<void> {
   steps.sent = true;
   await sql`update posts set steps = ${JSON.stringify(steps)} where id = ${post.id}`;
   const res = await graph(api, "POST", `${user.ig_user_id}/media_publish`, { creation_id: steps.container });
-  return markPosted(post, api, String(res.id));
+  return published(String(res.id));
 }
 
 async function runDue(): Promise<boolean> {
@@ -148,14 +159,27 @@ async function runDue(): Promise<boolean> {
         update posts set attempts = attempts + 1, next_run_at = ${later(15 * 2 ** post.attempts)}, locked_until = null
         where id = ${post.id}`;
     } else {
+      // Stories that already went out leave the draft, so pressing the button again posts only the rest.
+      const out = (JSON.parse(post.steps) as Steps).part ?? 0;
+      if (out) await dropMedia((await mediaOf(post.id)).slice(0, out));
       const known = err instanceof PublishFailed || err instanceof InstagramError;
+      const reason = err instanceof PublishFailed ? errorMessage(err) : known ? `Instagram said: ${errorMessage(err).slice(0, 400)}` : "Something went wrong while posting. Please try again.";
       await sql`
         update posts set status = 'failed', next_run_at = null, locked_until = null, steps = '{}', updated_at = now(),
-          error = ${err instanceof PublishFailed ? errorMessage(err) : known ? `Instagram said: ${errorMessage(err).slice(0, 400)}` : "Something went wrong while posting. Please try again."}
+          error = ${out ? `${out} of your Stories went out. These did not. ${reason}` : reason}
         where id = ${post.id}`;
     }
   }
   return true;
+}
+
+async function dropMedia(items: MediaRow[]): Promise<void> {
+  for (const item of items) {
+    for (const key of [item.object_key, item.final_key]) {
+      if (key) await sql`insert into media_trash (object_key) values (${key}) on conflict (object_key) do nothing`;
+    }
+    await sql`delete from post_media where id = ${item.id}`;
+  }
 }
 
 async function cleanUp(): Promise<void> {

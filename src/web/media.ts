@@ -28,28 +28,58 @@ export async function loadImage(src: string): Promise<HTMLImageElement> {
   return img;
 }
 
-/** Draws part of an image and returns a JPEG no wider than maxWidth. */
-export async function toJpeg(
-  img: HTMLImageElement,
-  crop: { x: number; y: number; w: number; h: number },
-  maxWidth: number,
-  maxHeight: number,
-): Promise<{ blob: Blob; width: number; height: number }> {
-  const scale = Math.min(1, maxWidth / crop.w, maxHeight / crop.h);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(crop.w * scale));
-  canvas.height = Math.max(1, Math.round(crop.h * scale));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new MediaProblem("This photo could not be prepared.");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, canvas.width, canvas.height);
+async function encode(canvas: HTMLCanvasElement): Promise<{ blob: Blob; width: number; height: number }> {
   for (const quality of [0.92, 0.82, 0.7]) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
     if (blob && blob.size <= 7.5 * 1024 * 1024) return { blob, width: canvas.width, height: canvas.height };
   }
   throw new MediaProblem("This photo could not be prepared.");
+}
+
+function blank(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new MediaProblem("This photo could not be prepared.");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  return [canvas, ctx];
+}
+
+/** Draws the middle of an image so it covers the whole canvas. */
+function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement): void {
+  const { width, height } = ctx.canvas;
+  const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+  const [w, h] = [img.naturalWidth * scale, img.naturalHeight * scale];
+  ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
+}
+
+/**
+ * Makes the JPEG Instagram gets, in the given shape (width divided by height). A whole photo is never cut:
+ * space left over is filled with a soft copy of the photo itself.
+ */
+export async function toJpeg(
+  img: HTMLImageElement, ratio: number, whole: boolean, maxWidth: number, maxHeight: number,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const [W, H] = [img.naturalWidth, img.naturalHeight];
+  const grow = whole ? Math.max : Math.min;
+  const [w, h] = [grow(W, H * ratio), grow(H, W / ratio)];
+  const scale = Math.min(1, maxWidth / w, maxHeight / h);
+  const [canvas, ctx] = blank(w * scale, h * scale);
+  if (!whole) {
+    cover(ctx, img);
+    return encode(canvas);
+  }
+  if (Math.abs(W / H / ratio - 1) > 0.005) {
+    // Shrunk to a few pixels and stretched back: a blur that works in every browser.
+    const [tiny, small] = blank(ratio < 1 ? 14 : 14 * ratio, ratio < 1 ? 14 / ratio : 14);
+    cover(small, img);
+    ctx.drawImage(tiny, 0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(img, (canvas.width - W * scale) / 2, (canvas.height - H * scale) / 2, W * scale, H * scale);
+  return encode(canvas);
 }
 
 /* Phones save the video index at the end of the file. Instagram asks for it at the start, so move it. */
@@ -155,8 +185,7 @@ export async function prepare(file: File): Promise<Prepared> {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url);
-    const full = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
-    const out = await toJpeg(img, full, 2160, 2700);
+    const out = await toJpeg(img, img.naturalWidth / img.naturalHeight, false, 2160, 2700);
     return { kind: "photo", type: "image/jpeg", ...out };
   } finally {
     URL.revokeObjectURL(url);

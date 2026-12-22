@@ -12,7 +12,10 @@ import { errorMessage, log } from "./log";
 import { abortMultipart, finishMultipart, getObject, presignedUrl, putObject, putPart, startMultipart } from "./storage";
 
 export type PostStatus = "draft" | "queued" | "scheduled" | "working" | "posted" | "failed";
-export type Shape = "auto" | "portrait" | "square" | "wide";
+const SHAPES = ["auto", "portrait", "square", "wide"] as const;
+export type Shape = (typeof SHAPES)[number];
+export const FORMATS = ["post", "reel", "story"] as const;
+export type Format = (typeof FORMATS)[number];
 
 export interface PostRow {
   id: string;
@@ -21,6 +24,7 @@ export interface PostRow {
   status: PostStatus;
   caption: string;
   shape: Shape;
+  format: Format;
   publish_at: Date | null;
   steps: string;
   attempts: number;
@@ -53,9 +57,12 @@ export class PostError extends Error {}
 
 const DAY_MS = 86_400_000;
 /** Time to press Undo after tapping Post now. */
-export const UNDO_MS = 6_000;
+export const UNDO_MS = 16_000;
 /** Instagram needs time to process a file, so scheduled posts are prepared a little early. */
 const PREPARE_EARLY_MS = 5 * 60_000;
+/** Cameras round up, so a "60 second" video is often a little longer. */
+const STORY_SECONDS = 60.5;
+const STORY_VIDEO_BYTES = 100 * 1024 * 1024;
 const iso = (value: Date | null): string | null => (value ? new Date(value).toISOString() : null);
 export const linkFor = (post: { link_enc: string }): string => `${PUBLIC_URL}/p/${decryptSecret(post.link_enc)}`;
 
@@ -84,7 +91,7 @@ export function checkTime(value: string): Date {
   return time;
 }
 
-export async function createPost(igUserId: string, caption: string, publishAt: Date | null): Promise<PostRow> {
+export async function createPost(igUserId: string, caption: string, publishAt: Date | null, format: Format): Promise<PostRow> {
   const open = (await sql`
     select count(*)::int as n from posts
     where ig_user_id = ${igUserId} and status <> 'posted' and expires_at > now()`) as Array<{ n: number }>;
@@ -94,8 +101,8 @@ export async function createPost(igUserId: string, caption: string, publishAt: D
   const link = randomToken(24);
   const expires = new Date(Math.max(Date.now(), publishAt?.getTime() ?? 0) + DRAFT_TTL_DAYS * DAY_MS);
   const rows = (await sql`
-    insert into posts (id, link_hash, link_enc, ig_user_id, caption, publish_at, expires_at)
-    values (${randomToken(9)}, ${sha256Hex(link)}, ${encryptSecret(link)}, ${igUserId}, ${caption}, ${publishAt}, ${expires})
+    insert into posts (id, link_hash, link_enc, ig_user_id, caption, publish_at, format, expires_at)
+    values (${randomToken(9)}, ${sha256Hex(link)}, ${encryptSecret(link)}, ${igUserId}, ${caption}, ${publishAt}, ${format}, ${expires})
     returning *`) as PostRow[];
   return rows[0]!;
 }
@@ -110,6 +117,7 @@ export function publicPost(post: PostRow, media: MediaRow[]) {
     status: post.status,
     caption: post.caption,
     shape: post.shape,
+    format: post.format,
     publish_at: iso(post.publish_at),
     error: post.error,
     permalink: post.permalink,
@@ -131,6 +139,14 @@ export async function queuePost(post: PostRow, when: Date | null): Promise<void>
   const media = await mediaOf(post.id);
   if (!media.length) throw new PostError("Add a photo or a video first.");
   if (media.some((item) => !item.ready)) throw new PostError("A file is still uploading. Wait a moment and try again.");
+  if (post.format === "reel" && (media.length > 1 || media[0]!.kind !== "video")) throw new PostError("A Reel is one video.");
+  if (post.format === "story") {
+    for (const item of media) {
+      if (item.kind !== "video") continue;
+      if ((item.duration ?? 0) > STORY_SECONDS) throw new PostError("A Story video can be 60 seconds at most.");
+      if (Number(item.size) > STORY_VIDEO_BYTES) throw new PostError("This video is too big for a Story. The limit is 100 MB.");
+    }
+  }
   const now = Date.now();
   const runAt = when ? new Date(Math.max(now, when.getTime() - PREPARE_EARLY_MS)) : new Date(now + UNDO_MS);
   const expires = new Date((when?.getTime() ?? now) + DRAFT_TTL_DAYS * DAY_MS);
@@ -337,7 +353,12 @@ async function routePost(req: Request, post: PostRow, path: string[]): Promise<R
   if (method === "POST" && first === "save") {
     const body = await readJson(req);
     if (typeof body.caption !== "string" || body.caption.length > 10_000) throw new PostError("The caption could not be saved");
-    await sql`update posts set caption = ${body.caption}, updated_at = now() where id = ${post.id}`;
+    const format = FORMATS.find((name) => name === body.format) ?? post.format;
+    const shape = SHAPES.find((name) => name === body.shape) ?? post.shape;
+    const when = typeof body.when === "string" ? checkTime(body.when) : null;
+    await sql`
+      update posts set caption = ${body.caption}, format = ${format}, shape = ${shape}, publish_at = ${when}, updated_at = now()
+      where id = ${post.id} and status in ('draft', 'failed')`;
     return json({ ok: true });
   }
   if (method === "POST" && first === "order") {
@@ -352,9 +373,10 @@ async function routePost(req: Request, post: PostRow, path: string[]): Promise<R
     const body = await readJson(req);
     const caption = checkCaption(typeof body.caption === "string" ? body.caption : post.caption);
     const when = typeof body.when === "string" ? checkTime(body.when) : null;
-    const shape = ["portrait", "square", "wide"].includes(String(body.shape)) ? String(body.shape) : "auto";
-    await sql`update posts set caption = ${caption}, shape = ${shape} where id = ${post.id}`;
-    await queuePost({ ...post, caption }, when);
+    const shape = SHAPES.find((name) => name === body.shape) ?? "auto";
+    const format = FORMATS.find((name) => name === body.format) ?? "post";
+    await sql`update posts set caption = ${caption}, shape = ${shape}, format = ${format} where id = ${post.id}`;
+    await queuePost({ ...post, caption, format }, when);
     return json({ ok: true, undo_ms: when ? null : UNDO_MS });
   }
   if (method === "POST" && first === "media" && !id) return addMedia(post, await readJson(req));
