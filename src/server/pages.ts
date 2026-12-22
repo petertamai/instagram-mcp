@@ -205,17 +205,18 @@ export function setupPage(options: { key: string; redirectUri: string; ready: bo
     form: true,
     body: `<main class="igmcp-doc">
 <h1>Set up your connector</h1>
-<p class="igmcp-lead">You do this once, and it is free. The <a href="/guide#meta">guide</a> explains every step in more detail.</p>
+<p class="igmcp-lead">You do this once, and it is free. It is easiest on a computer.</p>
+<p><a class="igmcp-go-link" href="/guide">Show me every step with pictures</a></p>
 ${note}
 <ol class="igmcp-steps">
-<li><h2>Make an app on Meta</h2><p>${outside("https://developers.facebook.com/apps", "Open Meta for Developers")} and press Create App. Choose "Manage messaging &amp; content on Instagram" and pick your business portfolio.</p></li>
-<li><h2>Open the login settings</h2><p>In your new app, go to Use cases, then Customize, then the tab "API setup with Unified login". Press "Create new configuration", add the permission instagram_manage_insights, and choose "Use this configuration".</p></li>
-<li><h2>Paste this address into Redirect URL</h2><p>It is on the same tab. Press Save there.</p>${copy(redirectUri)}</li>
+<li><h2>Make an app on Meta</h2><p>${outside("https://developers.facebook.com/apps", "Open Meta for Developers")} and press Create App. Give it a name and press Next. Press "Content management" on the left, tick "Manage messaging &amp; content on Instagram", press Next and pick your business portfolio.</p></li>
+<li><h2>Open the login settings</h2><p>In your new app, go to Use cases, then Customize, then "API setup with Unified login" in the list on the left. Create a configuration, then press Preview, Edit permissions, and add instagram_manage_insights.</p></li>
+<li><h2>Paste this address into "Register a new redirect URL"</h2><p>It is further down the same page. Press Save there.</p>${copy(redirectUri)}</li>
 <li><h2>Bring two things back here</h2>
 <form method="post" action="/setup" autocomplete="off">
 <input type="hidden" name="key" value="${escapeHtml(key)}">
 <label class="igmcp-label" for="login-url">Login URL</label>
-<p class="igmcp-small">Same tab on Meta. It starts with https://www.facebook.com/dialog/oauth</p>
+<p class="igmcp-small">Same page on Meta, under Login URL. It starts with https://www.facebook.com/dialog/oauth</p>
 <input class="igmcp-input" id="login-url" name="login_url" type="text" required maxlength="2000">
 <label class="igmcp-label" for="app-secret">App secret</label>
 <p class="igmcp-small">On Meta: App settings, then Basic, then Show.</p>

@@ -49,37 +49,55 @@ ${tap(2, row("Account type and tools", "›"))}${tap(3, row("Switch to professio
     `${title("Instagram accounts")}<span>${tap(3, btn("+ Add"))}</span>${grey("l", "m")}`,
     [item("Users"), tap(1, item("Accounts")), item("&nbsp; Pages"), tap(2, on("&nbsp; Instagram accounts"))],
   ),
-  createApp:
-    browser("On the My Apps page press Create App.", DEV, `<span class="igmcp-d-line">${title("My Apps")}${tap(1, btn("Create App"))}</span>${grey("l", "m")}`) +
-    browser(
-      "In the list of use cases tick Manage messaging and content on Instagram, choose your business portfolio, then press Next.",
-      DEV,
-      `${title("Use cases")}${row("○ &nbsp;Something else")}${tap(2, row("● &nbsp;Manage messaging &amp; content on Instagram"))}
-${tap(3, field("Business portfolio", "Your business ▾"), "is-wide")}<span class="igmcp-d-end">${tap(4, btn("Next"))}</span>`,
-    ),
-  openSetup: browser(
-    "Press Use cases on the left, then Customize next to Manage messaging and content on Instagram, then the tab API setup with Unified login.",
+  createApp: browser("On the My Apps page press Create App.", DEV, `<span class="igmcp-d-line">${title("Apps")}${tap(1, btn("Create App"))}</span>${grey("l", "m")}`),
+  appDetails: browser(
+    "App details: type any app name, check the email, then press Next.",
     DEV,
-    `${row("Manage messaging &amp; content on Instagram", tap(2, btn("Customize")))}
-<span class="igmcp-d-tabs"><span>Permissions</span>${tap(3, "<strong>API setup with Unified login</strong>")}</span>${grey("l", "m")}`,
+    `${title("1. App details")}${tap(1, field("App name", "My Instagram helper"), "is-wide")}${field("App contact email", "you@example.com")}
+<span class="igmcp-d-end">${tap(2, btn("Next"))}</span>`,
+  ),
+  useCase: browser(
+    "Use cases: press Content management in the list on the left, tick Manage messaging and content on Instagram, then press Next.",
+    DEV,
+    `${title("2. Use cases")}${row("Access the Threads API", "☐")}${tap(2, row("Manage messaging &amp; content on Instagram", "☑"))}${row("Access the Live Video API", "☐")}
+<span class="igmcp-d-end">${tap(3, btn("Next"))}</span>`,
+    [item("○ Featured"), item("○ All"), tap(1, on("● Content management")), item("○ Others")],
+  ),
+  business: browser(
+    "Business: choose your business portfolio, then press Next.",
+    DEV,
+    `${title("3. Business")}${tap(1, row("● &nbsp;Your business"))}${row("○ &nbsp;I don't want to connect a business portfolio yet")}
+<span class="igmcp-d-end">${tap(2, btn("Next"))}</span>`,
+  ),
+  openSetup: browser(
+    "Press Use cases on the left, then Customize next to Manage messaging and content on Instagram.",
+    DEV,
+    `${title("Use cases")}${row("Manage messaging &amp; content on Instagram", tap(2, btn("Customize")))}`,
     [item("Dashboard"), item("Required actions"), tap(1, on("Use cases")), item("Testing"), item("Publish")],
   ),
-  configuration: browser(
-    "Press Create new configuration, then Edit permissions, tick instagram_manage_insights, and press Use this configuration.",
+  unified: browser(
+    "In the list on the left press API setup with Unified login.",
     DEV,
-    `<span>${tap(1, btn("Create new configuration"))}</span><span>${tap(2, btn("Edit permissions"))}</span>
-${row("☑ &nbsp;instagram_basic")}${row("☑ &nbsp;instagram_manage_comments")}${tap(3, row("☑ &nbsp;<strong>instagram_manage_insights</strong>"))}
-<span class="igmcp-d-end">${tap(4, btn("Use this configuration"))}</span>`,
+    `${title("1. Configure your app")}${grey("l", "m")}`,
+    [item("Permissions and features"), tap(1, on("API setup with Unified login")), item("API setup with Facebook login")],
+  ),
+  configuration: browser(
+    "Under Configure your app create a configuration. Then press Preview, then Edit permissions, and add instagram_manage_insights.",
+    DEV,
+    `${title("1. Configure your app")}<span>${tap(1, btn("Create configuration"))}</span>
+${row("<strong>Your configuration</strong>", tap(2, btn("Preview")))}
+${row("☑ &nbsp;instagram_basic")}${row("☑ &nbsp;instagram_content_publish")}${row("☑ &nbsp;instagram_manage_comments")}
+<span class="igmcp-d-end">${tap(3, btn("Edit permissions"))}</span>${tap(4, row("☑ &nbsp;<strong>instagram_manage_insights</strong>"))}`,
   ),
   redirect: browser(
-    "Paste the address into the Redirect URL box and press Save next to it.",
+    "Paste the address into the box called Register a new redirect URL and press Save next to it.",
     DEV,
-    `${title("API setup with Unified login")}${tap(1, field("Redirect URL", "https://…/auth/instagram/callback"), "is-wide")}<span class="igmcp-d-end">${tap(2, btn("Save"))}</span>`,
+    `${title("Redirect URL")}${tap(1, field("Register a new redirect URL", "https://…/auth/instagram/callback"), "is-wide")}<span class="igmcp-d-end">${tap(2, btn("Save"))}</span>`,
   ),
   loginUrl: browser(
-    "On the same tab, copy the whole Login URL.",
+    "On the same page, under Login URL, press Copy.",
     DEV,
-    `${title("API setup with Unified login")}${field("Login URL", "https://www.facebook.com/dialog/oauth?…", tap(1, btn("Copy")))}`,
+    `${title("Login URL")}${field("Add this URL to your app", "https://www.facebook.com/dialog/oauth?…", tap(1, btn("Copy")))}`,
   ),
   appSecret: browser(
     "Press App settings on the left, then Basic, then Show next to App secret.",
@@ -87,11 +105,19 @@ ${row("☑ &nbsp;instagram_basic")}${row("☑ &nbsp;instagram_manage_comments")}
     `${field("App ID", "1234567890")}${field("App secret", "●●●●●●●●", tap(3, btn("Show")))}`,
     [item("Use cases"), item("Publish"), tap(1, item("App settings")), tap(2, on("&nbsp; Basic")), item("&nbsp; Advanced")],
   ),
-  publish: browser(
-    "Fill in the three addresses under App settings, Basic. Then press Publish on the left.",
+  addresses: browser(
+    "Under App settings, Basic, fill in Privacy policy URL and Terms of Service URL. Set User data deletion to Data deletion callback URL and paste the address under it. Press Save changes at the bottom.",
     DEV,
-    `${tap(1, `<span class="igmcp-d-stack">${field("Privacy policy URL", "https://…/privacy")}${field("Terms of Service URL", "https://…/terms")}${field("Data deletion", "https://…/meta/data-deletion")}</span>`, "is-wide")}`,
-    [item("Use cases"), item("Testing"), tap(2, on("Publish")), item("App settings")],
+    `${tap(1, `<span class="igmcp-d-stack">${field("Privacy policy URL", "https://…/privacy")}${field("Terms of Service URL", "https://…/terms")}</span>`, "is-wide")}
+${tap(2, field("User data deletion", "Data deletion callback URL ▾"), "is-wide")}${tap(3, `<span class="igmcp-d-field">https://…/meta/data-deletion</span>`, "is-wide")}
+<span class="igmcp-d-end">${tap(4, btn("Save changes"))}</span>`,
+    [item("Use cases"), item("Publish"), item("App settings"), on("&nbsp; Basic"), item("&nbsp; Advanced")],
+  ),
+  publish: browser(
+    "Press Publish on the left, then the Publish button at the bottom right.",
+    DEV,
+    `${title("Publish")}${row("Manage messaging and content on Instagram", "›")}<span class="igmcp-d-end">${tap(2, btn("Publish"))}</span>`,
+    [item("Use cases"), item("Testing"), tap(1, on("Publish")), item("App settings")],
   ),
   addConnector: browser(
     "On the Plugins page in Claude press Add, then Add custom connector, paste the address and press Add.",

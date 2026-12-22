@@ -44,43 +44,50 @@ const META: Step[] = [
     title: "Create the app",
     html: `${go(META_APPS, "Open Meta for Developers")}
 ${DRAWINGS.createApp}
-<p>Give the app any name. The first time, Meta may ask you to register as a developer. That is free too.</p>`,
+<p>The first time, Meta may ask you to register as a developer. That is free too. Then Meta asks a few short questions:</p>
+${DRAWINGS.appDetails}
+<p>The Instagram choice is hidden at first. Press Content management on the left and it appears:</p>${DRAWINGS.useCase}
+<p>Pick the same portfolio you used in the first part. "Unverified business" is fine.</p>${DRAWINGS.business}
+<p>Press Next once more, check the summary and press the button at the bottom to create the app. Meta may ask for your Facebook password.</p>`,
   },
   {
     id: "open-setup",
     title: "Open the login settings",
     html: `<p>In your new app, use the menu on the left:</p>
 ${DRAWINGS.openSetup}
-<p>Everything in the next three steps happens on this tab, so keep it open.</p>`,
+<p>A new page opens with its own small list on the left:</p>${DRAWINGS.unified}
+<p>The next three steps all happen on this page, so keep it open. You only need its first part, "1. Configure your app". Leave parts 2, 3 and 4 alone.</p>`,
   },
   {
     id: "configuration",
     title: "Choose what Claude may do",
-    html: `<p>Make a new configuration and add this one extra permission, so Claude can see how your posts perform:</p>${copy("instagram_manage_insights")}${DRAWINGS.configuration}`,
+    html: `<p>Make a configuration. Then add this one extra permission to it, so Claude can see how your posts perform:</p>${copy("instagram_manage_insights")}${DRAWINGS.configuration}
+<p>Your configuration should now say Selected.</p>`,
   },
   {
     id: "redirect",
     title: "Paste the redirect address",
-    html: `<p>Find Redirect URL on the tab, paste this and press Save:</p>${copy(IG_REDIRECT_URI)}${DRAWINGS.redirect}
+    html: `<p>Further down the same page, find "Register a new redirect URL". Paste this and press Save:</p>${copy(IG_REDIRECT_URI)}${DRAWINGS.redirect}
 <p>Not under App settings, Advanced. That box looks similar but does something else.</p>`,
   },
   {
     id: "two-values",
     title: "Copy two things into your setup page",
     html: `<p>${outside(`${PUBLIC_URL}/setup`, "Open your setup page")}, paste these two there and press Save.</p>
-<p><strong>Login URL</strong>, from the same tab:</p>${DRAWINGS.loginUrl}
+<p><strong>Login URL</strong>, from the same page:</p>${DRAWINGS.loginUrl}
 <p><strong>App secret</strong>, from the menu on the left:</p>${DRAWINGS.appSecret}
 <p>Never send the app secret to anyone or paste it into a chat. It is the key to your app.</p>`,
   },
   {
     id: "publish",
     title: "Publish the app",
-    html: `<p>Fill in these addresses under App settings, Basic:</p>
+    html: `<p>In the menu on the left press App settings, then Basic. Fill in these three addresses:</p>
 <p class="igmcp-label">Privacy policy</p>${copy(`${PUBLIC_URL}/privacy`)}
 <p class="igmcp-label">Terms of service</p>${copy(`${PUBLIC_URL}/terms`)}
-<p class="igmcp-label">Data deletion callback</p>${copy(`${PUBLIC_URL}/meta/data-deletion`)}
-${DRAWINGS.publish}
-<p>After you press Publish, the menu should say Published.</p>`,
+<p class="igmcp-label">User data deletion (first change the list to "Data deletion callback URL")</p>${copy(`${PUBLIC_URL}/meta/data-deletion`)}
+${DRAWINGS.addresses}
+<p>You can leave everything else on that page empty. Now publish:</p>${DRAWINGS.publish}
+<p>When it worked, the menu on the left says Published.</p>`,
   },
 ];
 

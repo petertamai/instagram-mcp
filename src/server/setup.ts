@@ -44,7 +44,7 @@ export async function handleSetup(req: Request, url: URL): Promise<Response> {
     return show(key, { error: "That is not a Login URL. Copy the whole address that starts with https://www.facebook.com/dialog/oauth" });
   }
   if (!/^[0-9]{5,32}$/.test(appId) || !/^[0-9]{5,32}$/.test(configId)) {
-    return show(key, { error: "The Login URL is missing client_id or config_id. Copy it again from the tab API setup with Unified login, after you have chosen a configuration." });
+    return show(key, { error: "The Login URL is missing client_id or config_id. Copy it again from the page API setup with Unified login, after you have chosen a configuration." });
   }
   const appSecret = (form.get("app_secret") ?? "").trim();
   if (!/^[A-Za-z0-9]{16,128}$/.test(appSecret)) {
