@@ -114,7 +114,7 @@ export function connectPage(options: {
 <li>${ICONS.post}<span>Publish the posts you ask for</span></li>
 </ul>
 <a class="igmcp-btn" href="${escapeHtml(options.target)}">Continue</a>
-<p class="igmcp-small">You log in on ${options.unified ? "Facebook" : "Instagram"}'s own page, so we never see your password. Afterwards you go back to ${escapeHtml(options.appHost)}. If you did not start this, close this page.</p>
+<p class="igmcp-small">${options.unified ? "You choose Instagram or Facebook and log in on Meta's own page" : "You log in on Instagram's own page"}, so we never see your password. Afterwards you go back to ${escapeHtml(options.appHost)}. If you did not start this, close this page.</p>
 ${help}`),
   });
 }
