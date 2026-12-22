@@ -2,6 +2,7 @@
   "name": "instagram-mcp",
   "version": "2.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "bun scripts/build.ts",
