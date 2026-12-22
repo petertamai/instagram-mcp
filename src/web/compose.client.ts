@@ -117,7 +117,7 @@ async function sendPatiently(path: string, blob: Blob, onProgress: (loaded: numb
 /* The editing screen */
 
 let el: Record<
-  "file" | "add" | "addText" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "about" | "rest" |
+  "file" | "add" | "addText" | "blank" | "zone" | "space" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "about" | "rest" |
   "caption" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "sum" | "write" | "alert" | "said" | "restore" | "drop",
   HTMLElement
 >;
@@ -142,6 +142,7 @@ function mountEditor(): void {
     <div class="igmcp-ig__stage" data-el="stage">
       <div class="igmcp-reel" data-el="reel" tabindex="0" aria-label="Preview"></div>
       <button class="igmcp-add" type="button" data-el="add">${I.photo}<span data-el="addText"></span><small>or drag them here</small></button>
+      <p class="igmcp-blank" data-el="blank"></p>
       <span class="igmcp-count" data-el="count"></span>
       <button type="button" class="igmcp-ig__turn" data-do="prev" aria-label="One back">${I.left}</button><button type="button" class="igmcp-ig__turn is-next" data-do="next" aria-label="Next one">${I.right}</button>
     </div>
@@ -151,7 +152,10 @@ function mountEditor(): void {
   </div>
   <p class="igmcp-small">How it looks on Instagram</p>
 </section>
-<div class="igmcp-side" data-el="rest" hidden>
+<div class="igmcp-side" data-el="rest">
+<div class="igmcp-card igmcp-media">
+  <h2><b>1</b>Photos and videos</h2>
+  <button class="igmcp-zone" type="button" data-do="more" data-el="space">${I.photo}<strong data-el="zone"></strong><span>or</span><em>Choose from this computer</em></button>
   <section aria-label="Photos and videos">
     <div class="igmcp-strip" data-el="strip"></div>
     <div class="igmcp-tools" data-el="tools">
@@ -165,8 +169,10 @@ function mountEditor(): void {
     <div class="igmcp-fit__tiles" data-el="tiles" role="group" aria-label="How the photo fits"></div>
     <p data-el="asIs"></p>
   </section>
+</div>
+<div class="igmcp-card igmcp-write">
   <section>
-    <h2>Caption</h2>
+    <h2><b>2</b>Caption</h2>
     <div class="igmcp-words" data-el="caption">
       <textarea data-el="text" aria-label="Caption" placeholder="Write something nice" autocapitalize="sentences" enterkeyhint="enter"></textarea>
       <div class="igmcp-bar"><button type="button" data-el="smile" aria-label="Emojis" aria-expanded="false">😊</button><button type="button" data-do="hash" aria-label="Add a hashtag">#</button><output data-el="left"></output></div>
@@ -175,10 +181,11 @@ function mountEditor(): void {
     </div>
   </section>
   <section class="igmcp-when" aria-label="When to post">
-    <h2>When</h2>
+    <h2><b>3</b>When</h2>
     <div class="igmcp-tabs" role="group" aria-label="When to post"><button type="button" data-when="now">Now</button><button type="button" data-when="later">Later</button></div>
     <button class="igmcp-slot" type="button" data-el="slot">${I.day}<span><strong data-el="day"></strong><span data-el="hour"></span></span><b>Change</b></button>
   </section>
+</div>
 </div>
 <div class="igmcp-go"><div class="igmcp-alert" data-el="alert" role="alert" hidden><span data-el="said"></span><button type="button" data-do="restore" data-el="restore">Undo</button></div><div><div class="igmcp-go__line"><p data-el="sum"></p><button type="button" data-do="words" data-el="write"></button></div><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
 <div class="igmcp-drop" data-el="drop" hidden><div>${I.photo}<strong>Drop them here</strong><span>Photos and videos</span></div></div>
@@ -517,7 +524,8 @@ function picture(item: Item, still: boolean): HTMLElement {
 function drawMedia(): void {
   const any = items.length > 0;
   el.add.hidden = any;
-  el.rest.hidden = !any;
+  el.rest.classList.toggle("is-empty", !any);
+  el.space.classList.toggle("is-full", items.length >= MAX_ITEMS);
   el.reel.replaceChildren(
     ...items.map((item) => {
       const slide = document.createElement("div");
@@ -555,9 +563,7 @@ function drawMedia(): void {
     more.dataset.do = "more";
     more.setAttribute("aria-label", "Add more");
     more.innerHTML = I.plus;
-    const hint = document.createElement("small");
-    hint.textContent = "or drag more here";
-    el.strip.append(more, hint);
+    el.strip.append(more);
   }
   for (const node of el.tools.querySelectorAll<HTMLElement>('[data-do="left"],[data-do="right"]')) node.hidden = items.length < 2;
   drawFrame();
@@ -575,6 +581,8 @@ function drawFrame(): void {
   el.phone.classList.toggle("is-whole", wholePhoto());
   el.stage.style.aspectRatio = format === "post" ? String(any ? ratio() : 1) : "";
   el.addText.textContent = { post: "Add photos or a video", reel: "Add a video", story: "Add a photo or a video" }[format];
+  el.zone.textContent = any ? "Drag more here, or click" : { post: "Drag photos or a video here", reel: "Drag a video here", story: "Drag a photo or a video here" }[format];
+  el.blank.textContent = `Your ${format === "reel" ? "video" : "photo"} shows here`;
   el.caption.classList.toggle("is-off", format === "story");
   $<HTMLTextAreaElement>("text").disabled = format === "story";
   if (format === "story" && !el.emoji.hidden) toggleEmoji();
@@ -646,6 +654,8 @@ function show(index: number, instant = false): void {
   drawTiles();
   el.reel.scrollTo({ left: index * el.reel.clientWidth, behavior: instant ? "instant" : "smooth" });
   marks();
+  const [first, thumb] = [el.strip.children[0], el.strip.children[index]] as HTMLElement[];
+  el.strip.scrollTo({ left: thumb!.offsetLeft - first!.offsetLeft - 82, behavior: instant ? "instant" : "smooth" });
   el.reel.querySelectorAll("video").forEach((video, i) => i !== index && video.pause());
 }
 addEventListener("resize", () => el?.reel?.isConnected && show(current, true));

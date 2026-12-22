@@ -234,15 +234,16 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-count { position: absolute; right: 0.625rem; top: 0.625rem; background: rgb(0 0 0 / 0.72); color: #fff; border-radius: 99px; padding: 0.0625rem 0.625rem; font-weight: 800; }
 .igmcp-phone:not([data-format="post"]) .igmcp-count, .igmcp-phone.is-empty :is(.igmcp-count, .igmcp-ig__turn) { display: none; }
 
-.igmcp-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; padding-top: 0.5rem; }
+.igmcp-side, .igmcp-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+.igmcp-side { padding-top: 0.5rem; }
+/* On a phone the steps appear once there is a photo. On a computer they are always there. */
+.igmcp-side.is-empty, .igmcp-media > h2, .igmcp-zone, .igmcp-blank, .igmcp-card h2 b { display: none; }
 .igmcp-strip { display: flex; gap: 0.625rem; overflow-x: auto; padding: 0.5rem; margin: 0.5rem -0.5rem 0; scrollbar-width: none; }
 .igmcp-strip button { flex: none; width: 4.5rem; height: 4.5rem; border-radius: 1.125rem; overflow: hidden; position: relative; background: var(--field); padding: 0; }
 .igmcp-strip img, .igmcp-strip video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .igmcp-strip button[aria-current="true"] { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--sun); }
 .igmcp-strip i { position: absolute; left: 0; bottom: 0; height: 0.375rem; background: var(--sun); transition: width 0.2s; }
 .igmcp-strip .igmcp-more { display: grid; place-items: center; }
-.igmcp-strip small { display: none; align-self: center; padding: 0 0.5rem; font-size: 1rem; color: var(--quiet); }
-@media (hover: hover) and (pointer: fine) { .igmcp-strip small { display: block; } }
 .igmcp-strip .is-target { outline: 0.25rem solid var(--ink); outline-offset: 0.1875rem; }
 .igmcp-strip .igmcp-more svg { width: 2rem; height: 2rem; }
 .igmcp-tools { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
@@ -416,15 +417,60 @@ a { color: inherit; text-underline-offset: 0.2em; }
 @keyframes igmcp-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 
 @media (min-width: 60rem) {
-  .igmcp-post { --bar: 5.5rem; max-width: 62rem; grid-template: "kind show" auto "rest show" 1fr / minmax(0, 1fr) auto; gap: 0.75rem 4rem; padding-inline: 2rem; align-items: start; }
-  .igmcp-who { max-width: 62rem; padding: 1rem 2rem; }
+  .igmcp-post { --bar: 5.5rem; max-width: 84rem; grid-template: "kind show" auto "rest show" 1fr / minmax(0, 1fr) auto; gap: 0.75rem 4rem; padding-inline: 2rem; align-items: start; }
+  .igmcp-who { max-width: 84rem; padding: 1rem 2rem; }
   .igmcp-kind { grid-area: kind; } .igmcp-side { grid-area: rest; padding: 0; }
   .igmcp-kind p { text-align: left; }
   .igmcp-show { grid-area: show; position: sticky; top: 1rem; }
   .igmcp-phone { width: clamp(16rem, calc((100svh - 14.5rem) * 0.5625), 24rem); }
-  .igmcp-go > div:not(.igmcp-alert) { max-width: 58rem; grid-template-columns: minmax(0, 1fr) 24rem; align-items: center; gap: 2rem; }
+  .igmcp-go > div:not(.igmcp-alert) { max-width: 80rem; grid-template-columns: minmax(0, 1fr) 24rem; align-items: center; gap: 2rem; }
   .igmcp-go__line p { font-size: 1.125rem; }
   .igmcp-go__line button { display: none; }
   .igmcp-alert { max-width: 40rem; }
+  .igmcp-kind p { min-height: 1.5rem; }
+  .igmcp-side, .igmcp-side.is-empty { display: grid; gap: 1.25rem; }
+  .igmcp-card { align-content: start; gap: 1.25rem; padding: 1.25rem; border-radius: 1.75rem; box-shadow: inset 0 0 0 2px var(--line); }
+  .igmcp-card h2 { display: flex; align-items: center; gap: 0.625rem; }
+  .igmcp-card h2 b { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 1.0625rem; }
+  .igmcp-fit h2 { font-size: 1.125rem; }
+  .igmcp-media { gap: 0.625rem; min-height: 31.5rem; }
+  .is-empty .igmcp-media { grid-template-rows: auto 1fr; align-content: stretch; }
+  .is-empty .igmcp-zone { display: grid; place-content: center; justify-items: center; gap: 0.625rem; padding: 1.5rem; border: 0.1875rem dashed var(--ink); border-radius: 1.25rem; background: var(--field); text-align: center; line-height: 1.25; transition: background 0.12s; }
+  .igmcp-zone:hover { background: var(--line); }
+  .igmcp-zone svg { width: 4rem; height: 4rem; }
+  .igmcp-zone strong { font-size: 1.5rem; font-weight: 900; text-wrap: balance; }
+  .igmcp-zone em { padding: 0.75rem 1.25rem; border-radius: 1rem; background: var(--sun); color: var(--on-sun); font-style: normal; font-weight: 800; }
+  .is-empty :is(section[aria-label="Photos and videos"], .igmcp-fit) { display: none; }
+  .igmcp-side:not(.is-empty) .igmcp-zone { display: flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 3.5rem; padding: 0 1rem; border: 0.1875rem dashed var(--ink); border-radius: 1.125rem; background: var(--field); }
+  .igmcp-side:not(.is-empty) .igmcp-zone:hover { background: var(--line); }
+  .igmcp-side:not(.is-empty) .igmcp-zone :is(span, em) { display: none; }
+  .igmcp-side:not(.is-empty) .igmcp-zone svg { width: 1.75rem; height: 1.75rem; }
+  .igmcp-side:not(.is-empty) .igmcp-zone strong { font-size: 1.0625rem; font-weight: 800; }
+  .igmcp-side .igmcp-zone.is-full { visibility: hidden; }
+  .igmcp-strip { height: 6.125rem; margin-top: 0; scrollbar-width: thin; }
+  .igmcp-strip .igmcp-more { display: none; }
+  .igmcp-tools { margin-top: 0.25rem; }
+  .igmcp-tools button { min-height: 2.75rem; }
+  .igmcp-fit { min-height: 0; }
+  .igmcp-fit__tiles i { width: 3.5rem; height: 3.5rem; }
+  .igmcp-add { display: none; }
+  .is-empty .igmcp-blank { position: absolute; inset: 0; display: grid; place-content: center; padding: 1rem; background: #e9ebef; color: #17181c; font-size: 1.125rem; font-weight: 700; text-align: center; }
+}
+@media (min-width: 75rem) {
+  .igmcp-post { column-gap: 2rem; padding-top: 1rem; }
+  .igmcp-who:has(+ .igmcp-post) { position: absolute; left: 0; right: 0; padding-top: 1.6875rem; }
+  .igmcp-who:has(+ .igmcp-post) > span:last-child { max-width: 13rem; }
+  .igmcp-who:has(+ .igmcp-post) .igmcp-who__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .igmcp-kind { position: relative; margin-left: 18rem; }
+  .igmcp-phone { width: clamp(16rem, calc((100svh - 11rem) * 0.5625), 24rem); }
+  .igmcp-go { padding-inline: 2rem; }
+  .igmcp-side, .igmcp-side.is-empty { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .igmcp-card { min-height: clamp(31.5rem, calc(100svh - 14.25rem), 40rem); }
+  .igmcp-write { grid-template-rows: 1fr auto; }
+  .igmcp-write > section:first-child { display: grid; grid-template-rows: auto 1fr; }
+  .igmcp-words { display: flex; flex-direction: column; }
+  .igmcp-words textarea { flex: 1; }
+  /* Beside the caption, so the words stay in sight. */
+  .igmcp-emoji { left: auto; right: calc(100% + 2.75rem); bottom: 0; width: 24rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
