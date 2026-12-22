@@ -1,7 +1,7 @@
 // instagram-mcp/src/server/pages.ts
 // Every screen a person can see, except the post page's behaviour (src/web/compose.client.ts).
 import { assetUrl } from "./assets";
-import { CONTACT_EMAIL, igConfigured, LEGAL_UPDATED, OPERATOR_NAME, PUBLIC_URL, RESOURCE_URL, SERVICE_NAME } from "./config";
+import { CONTACT_EMAIL, igConfigured, LEGAL_UPDATED, MAX_SCHEDULE_DAYS, OPERATOR_NAME, PUBLIC_URL, RESOURCE_URL, SERVICE_NAME } from "./config";
 import { escapeHtml, SECURITY_HEADERS } from "./http";
 import type { IgAccount } from "./instagram";
 import { storageOrigin } from "./storage";
@@ -175,7 +175,7 @@ ${setupNote}
 /* The post page */
 
 export function composePage(options: { link: string; username: string; state: unknown }): Response {
-  const data = JSON.stringify({ base: `/p/${options.link}`, username: options.username, post: options.state });
+  const data = JSON.stringify({ base: `/p/${options.link}`, username: options.username, max_days: MAX_SCHEDULE_DAYS, post: options.state });
   return layout({
     title: "Your post",
     bare: true,

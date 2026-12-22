@@ -2,6 +2,7 @@
 // The post page: add photos or a video, write the caption, choose when, press one button.
 import { EMOJI } from "./emoji";
 import { loadImage, MediaProblem, prepare, toJpeg, type Prepared } from "./media";
+import { clock, openPicker, sayDay, tomorrowAtNine, zone } from "./picker";
 
 type Status = "draft" | "queued" | "scheduled" | "working" | "posted" | "failed";
 type Shape = "auto" | "portrait" | "square" | "wide";
@@ -16,13 +17,15 @@ interface Item {
 const CAPTION_MAX = 2200;
 const MAX_ITEMS = 10;
 const app = document.getElementById("app")!;
-const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; post: ServerPost };
+const boot = JSON.parse(app.dataset.boot!) as { base: string; username: string; max_days: number; post: ServerPost };
 let post = boot.post;
 let nextKey = 1;
 let items: Item[] = [];
 let current = 0;
 let shape: Shape = post.shape;
 let later = Boolean(post.publish_at && Date.parse(post.publish_at) > Date.now() + 60_000);
+let at = later ? new Date(post.publish_at!) : tomorrowAtNine();
+let asked = later;
 let busy = false;
 let sending = false;
 let poll: ReturnType<typeof setTimeout> | undefined;
@@ -35,6 +38,7 @@ const I = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   left: svg('<path d="M15 5l-7 7 7 7"/>'),
   right: svg('<path d="M9 5l7 7-7 7"/>'),
+  day: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M8 3v4M16 3v4M3.5 10.5h17"/>'),
   bin: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
 };
 
@@ -95,7 +99,7 @@ async function sendPatiently(path: string, blob: Blob, onProgress: (loaded: numb
 /* The editing screen */
 
 let el: Record<
-  "file" | "add" | "frame" | "reel" | "count" | "strip" | "tools" | "shape" | "text" | "left" | "emoji" | "smile" | "pick" | "date" | "time" | "hint" | "go" | "alert" | "filled",
+  "file" | "add" | "frame" | "reel" | "count" | "strip" | "tools" | "shape" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "alert" | "filled",
   HTMLElement
 >;
 const $ = <T extends HTMLElement>(name: keyof typeof el): T => el[name] as T;
@@ -130,7 +134,7 @@ function mountEditor(): void {
   </section>
   <section class="igmcp-when" aria-label="When to post">
     <div class="igmcp-tabs" role="group" aria-label="When to post"><button type="button" data-when="now">Now</button><button type="button" data-when="later">Later</button></div>
-    <div class="igmcp-pick" data-el="pick" hidden><input data-el="date" type="date" aria-label="Day"><input data-el="time" type="time" aria-label="Time"><p data-el="hint"></p></div>
+    <button class="igmcp-slot" type="button" data-el="slot">${I.day}<span><strong data-el="day"></strong><span data-el="hour"></span></span><b>Change</b></button>
   </section>
   <div class="igmcp-go"><div><p class="igmcp-alert" data-el="alert" role="alert" hidden></p><button class="igmcp-btn" type="button" data-el="go"></button></div></div>
 </div>
@@ -142,11 +146,7 @@ function mountEditor(): void {
   text.value = post.caption;
   text.addEventListener("input", () => (grow(), counter(), saveSoon()));
 
-  const start = later && post.publish_at ? new Date(post.publish_at) : tomorrowAtNine();
-  $<HTMLInputElement>("date").value = localDate(start);
-  $<HTMLInputElement>("time").value = `${two(start.getHours())}:${two(start.getMinutes())}`;
-  $<HTMLInputElement>("date").min = localDate(new Date());
-  for (const name of ["date", "time"] as const) el[name].addEventListener("input", refresh);
+  el.slot.addEventListener("click", pickTime);
 
   const file = $<HTMLInputElement>("file");
   file.addEventListener("change", () => {
@@ -193,6 +193,7 @@ app.addEventListener("click", (event) => {
   } else if (when) {
     later = when === "later";
     refresh();
+    if (later && !asked) pickTime();
   } else if (item) {
     show(items.findIndex((entry) => entry.key === Number(item)));
   } else if (action === "more") $<HTMLInputElement>("file").click();
@@ -495,24 +496,16 @@ function toggleEmoji(): void {
 
 /* When */
 
-const two = (n: number): string => String(n).padStart(2, "0");
-const localDate = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-function tomorrowAtNine(): Date {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  d.setHours(9, 0, 0, 0);
-  return d;
-}
-function chosen(): Date | null {
-  const d = new Date(`${$<HTMLInputElement>("date").value}T${$<HTMLInputElement>("time").value}`);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-const clock = (d: Date): string => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-function sayDay(d: Date, long = false): string {
-  const days = Math.round((new Date(localDate(d)).getTime() - new Date(localDate(new Date())).getTime()) / 86_400_000);
-  if (days === 0) return long ? "Today" : "today";
-  if (days === 1) return long ? "Tomorrow" : "tomorrow";
-  return d.toLocaleDateString("en-GB", long ? { weekday: "long", day: "numeric", month: "long" } : { weekday: "short", day: "numeric", month: "short" });
+function pickTime(): void {
+  asked = true;
+  openPicker({
+    value: at, maxDays: boot.max_days,
+    onPick(value) {
+      at = value;
+      hush();
+      refresh();
+    },
+  });
 }
 
 function refresh(): void {
@@ -520,9 +513,9 @@ function refresh(): void {
   for (const button of app.querySelectorAll<HTMLElement>("[data-when]")) {
     button.setAttribute("aria-pressed", String((button.dataset.when === "later") === later));
   }
-  el.pick.hidden = !later;
-  const time = chosen();
-  if (later) el.hint.textContent = time ? `${sayDay(time, true)} at ${clock(time)}, your local time` : "Pick a day and a time";
+  $<HTMLButtonElement>("slot").disabled = !later;
+  el.day.textContent = later ? sayDay(at, true) : "Right away";
+  el.hour.textContent = later ? `${clock(at)}, ${zone()}` : "It goes out when you press the button";
   const go = $<HTMLButtonElement>("go");
   const uploading = items.find((item) => item.progress < 1);
   go.disabled = busy || sending || Boolean(uploading);
@@ -532,7 +525,7 @@ function refresh(): void {
     go.textContent = `Uploading ${Math.round(done * 100)}%`;
   } else if (sending) go.textContent = "Getting it ready";
   else if (!items.length) go.textContent = "Add a photo first";
-  else go.textContent = later && time ? `Post ${sayDay(time)} at ${clock(time)}` : "Post now";
+  else go.textContent = later ? `Post ${sayDay(at)} at ${clock(at)}` : "Post now";
 }
 
 function say(message: string): void {
@@ -549,8 +542,7 @@ async function go(): Promise<void> {
   if (busy) return;
   hush();
   if (!items.length) return $<HTMLInputElement>("file").click();
-  const time = later ? chosen() : null;
-  if (later && !time) return say("Pick a day and a time.");
+  const time = later ? at : null;
   if (time && time.getTime() < Date.now() + 60_000) return say("That time has already passed. Pick a later one.");
   if (captionLength() > CAPTION_MAX) return say("The caption is too long. Make it a little shorter.");
   busy = true;

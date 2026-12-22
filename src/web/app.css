@@ -4,12 +4,12 @@
 
 :root {
   color-scheme: light dark;
-  --paper: #ffffff; --field: #f1f2f5; --line: #d8dbe1; --ink: #17181c; --quiet: #585d68;
+  --paper: #ffffff; --field: #f1f2f5; --line: #d8dbe1; --ink: #17181c; --quiet: #4a4f59; --sheet: #ffffff;
   --sun: #ffd21f; --sun-press: #f2c200; --on-sun: #17181c; --bad: #b3261e; --good: #10713a;
   --font: "Nunito", ui-rounded, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --paper: #000000; --field: #1c1d21; --line: #383a42; --ink: #f5f6f8; --quiet: #a7acb8; --bad: #ff8a80; --good: #6fdc98; }
+  :root { --paper: #000000; --field: #1c1d21; --line: #383a42; --ink: #f5f6f8; --quiet: #b4b9c4; --sheet: #101114; --bad: #ff8a80; --good: #6fdc98; }
 }
 
 * { box-sizing: border-box; }
@@ -194,10 +194,111 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-emoji__grid button:hover { background: var(--line); }
 
 .igmcp-when .igmcp-tabs button { min-height: 3.75rem; font-size: 1.1875rem; }
-.igmcp-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; margin-top: 0.75rem; }
-.igmcp-pick input { width: 100%; min-width: 0; min-height: 4rem; border: 2px solid transparent; border-radius: 1.125rem; background: var(--field); padding: 0 0.875rem; font-weight: 800; font-size: 1.125rem; -webkit-appearance: none; appearance: none; }
-.igmcp-pick input:focus { outline: 0; border-color: var(--ink); }
-.igmcp-pick p { grid-column: 1 / -1; color: var(--quiet); font-size: 1rem; }
+.igmcp-slot { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 5rem; margin-top: 0.75rem; padding: 0.75rem 0.75rem 0.75rem 1.125rem; border-radius: 1.25rem; background: var(--field); text-align: left; transition: background 0.12s; }
+.igmcp-slot:hover { background: var(--line); }
+.igmcp-slot > svg { flex: none; width: 1.875rem; height: 1.875rem; }
+.igmcp-slot > span { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.igmcp-slot strong { font-size: 1.1875rem; font-weight: 800; }
+.igmcp-slot > span > span { font-size: 1rem; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.igmcp-slot:hover > span > span { color: var(--ink); }
+.igmcp-slot b { flex: none; padding: 0.625rem 0.75rem; border-radius: 0.875rem; background: var(--paper); font-size: 1rem; font-weight: 800; }
+.igmcp-slot[disabled] { cursor: default; background: var(--field); }
+.igmcp-slot[disabled] > span > span { color: var(--quiet); }
+.igmcp-slot[disabled] b { display: none; }
+
+/* The day and time picker */
+.igmcp-cal { width: 100%; max-width: none; max-height: calc(100dvh - 0.75rem); margin: auto 0 0; padding: 0; border: 0; border-radius: 2rem 2rem 0 0; background: var(--sheet); color: var(--ink); overflow: hidden; overscroll-behavior: contain; }
+.igmcp-cal[open] { display: flex; flex-direction: column; animation: igmcp-rise 0.32s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.igmcp-cal::backdrop { background: rgb(10 12 20 / 0.5); animation: igmcp-fade 0.2s; }
+@keyframes igmcp-rise { from { transform: translateY(4rem); opacity: 0; } }
+@keyframes igmcp-fade { from { opacity: 0; } }
+.igmcp-cal header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0.75rem 0.375rem 1.25rem; }
+.igmcp-cal h2 { font-size: 1.375rem; font-weight: 900; letter-spacing: -0.01em; line-height: 1.2; }
+.igmcp-cal h2:focus { outline: 0; }
+.igmcp-cal footer { padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); }
+.igmcp-cal__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
+.igmcp-cal__round { flex: none; width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%; background: var(--field); display: grid; place-items: center; transition: background 0.12s, transform 0.12s; }
+.igmcp-cal__round:hover { background: var(--line); }
+.igmcp-cal__round:active { transform: scale(0.92); }
+.igmcp-cal__round svg { width: 1.25rem; height: 1.25rem; }
+.igmcp-cal__round[disabled] { visibility: hidden; }
+
+.igmcp-cal__quick { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.igmcp-cal__quick button { min-width: 0; min-height: 3.25rem; padding: 0.25rem 0.75rem; border-radius: 1rem; background: var(--field); display: grid; align-content: center; text-align: left; font-size: 1rem; line-height: 1.25; transition: background 0.12s; }
+.igmcp-cal__quick strong { font-weight: 800; }
+.igmcp-cal__quick span { color: var(--quiet); }
+.igmcp-cal__quick button:hover { background: var(--line); }
+.igmcp-cal__quick button:hover span { color: var(--ink); }
+.igmcp-cal__quick button[aria-pressed="true"] { background: var(--sun); color: var(--on-sun); }
+.igmcp-cal__quick button[aria-pressed="true"] span { color: var(--on-sun); }
+
+.igmcp-cal__bar { display: flex; align-items: center; justify-content: space-between; }
+.igmcp-cal__bar strong { font-size: 1.1875rem; font-weight: 800; }
+.igmcp-cal__week, .igmcp-cal__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
+.igmcp-cal__week { color: var(--quiet); font-size: 1rem; font-weight: 700; padding: 0.375rem 0 0.125rem; }
+/* Always six weeks tall, so nothing below moves from month to month. */
+.igmcp-cal__days { grid-template-rows: repeat(6, 2.75rem); touch-action: pan-y; }
+.igmcp-cal__days button { position: relative; z-index: 0; padding: 0; font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.igmcp-cal__days button::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 2.625rem; height: 2.625rem; margin: -1.3125rem; border-radius: 50%; transition: background 0.12s; }
+.igmcp-cal__days button:hover::before { background: var(--field); }
+.igmcp-cal__days button:focus-visible { outline: 0; }
+.igmcp-cal__days button:focus-visible::before { outline: 3px solid var(--ink); outline-offset: -1px; }
+.igmcp-cal__days button[disabled] { color: var(--quiet); font-weight: 500; cursor: default; }
+.igmcp-cal__days button[disabled]::before { background: none; }
+.igmcp-cal__days button[aria-current]::after { content: ""; position: absolute; left: 50%; bottom: 0.3125rem; width: 0.3125rem; height: 0.3125rem; margin-left: -0.15625rem; border-radius: 50%; background: currentColor; }
+.igmcp-cal__days button[aria-pressed="true"] { color: var(--on-sun); font-weight: 900; }
+.igmcp-cal__days button[aria-pressed="true"]::before { background: var(--sun); animation: igmcp-pop 0.22s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes igmcp-pop { from { transform: scale(0.6); } }
+
+.igmcp-cal__clock { display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
+.igmcp-cal__clock input { width: 11.5rem; min-width: 0; height: 3.5rem; padding: 0; border: 2px solid transparent; border-radius: 1rem; background: none; text-align: center; font-size: 2.375rem; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; cursor: pointer; }
+.igmcp-cal__clock input:hover { background: var(--field); }
+.igmcp-cal__clock input:focus { outline: 0; border-color: var(--ink); cursor: text; }
+.igmcp-sky { --edge: 1.5rem; position: relative; height: 6rem; margin-top: 0.375rem; border-radius: 1.5rem; overflow: hidden; isolation: isolate; background: linear-gradient(var(--top), var(--low)); }
+.igmcp-sky:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.igmcp-sky > * { position: absolute; pointer-events: none; }
+.igmcp-sky input { inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; pointer-events: auto; touch-action: pan-y; }
+.igmcp-sky input::-webkit-slider-thumb { width: 3rem; height: 6.75rem; }
+.igmcp-sky input::-moz-range-thumb { width: 3rem; height: 6.75rem; border: 0; }
+.igmcp-sky__sun, .igmcp-sky__moon { left: calc(var(--edge) + (100% - 2 * var(--edge)) * var(--at)); top: var(--y); width: 2.5rem; height: 2.5rem; margin: -1.25rem; border-radius: 50%; transition: opacity 0.25s, scale 0.15s; }
+.igmcp-sky__sun { background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd21f 55%, #ffb81f); box-shadow: 0 0 0 0.375rem rgb(255 226 110 / 0.45), 0 0 0 0.8125rem rgb(255 226 110 / 0.2), 0 0 2rem rgb(255 200 60 / 0.6); }
+.igmcp-sky__moon { opacity: 0; background: radial-gradient(circle at 66% 34%, #d5dcf0 0 0.25rem, transparent 0.3125rem), radial-gradient(circle at 38% 62%, #d5dcf0 0 0.375rem, transparent 0.4375rem), radial-gradient(circle at 68% 72%, #dbe1f2 0 0.1875rem, transparent 0.25rem), radial-gradient(circle at 35% 30%, #ffffff, #e9edf9 70%); box-shadow: 0 0 0 0.375rem rgb(255 255 255 / 0.12), 0 0 1.75rem rgb(200 214 255 / 0.5); }
+.igmcp-sky.is-night .igmcp-sky__sun { opacity: 0; }
+.igmcp-sky.is-night .igmcp-sky__moon { opacity: 1; }
+.igmcp-sky:has(input:active) .igmcp-sky__sun, .igmcp-sky:has(input:active) .igmcp-sky__moon { scale: 1.12; }
+.igmcp-sky__stars { inset: 0 0 35%; opacity: var(--night); }
+.igmcp-sky__stars::before, .igmcp-sky__stars::after { content: ""; position: absolute; left: 0; top: 0; width: 2px; height: 2px; border-radius: 50%; color: #ffffff; background: currentColor; box-shadow: 2rem 1rem, 4.5rem 2.75rem, 7rem 0.625rem, 9.5rem 2rem, 12rem 0.875rem, 14.25rem 3rem, 16.5rem 1.25rem, 19rem 2.375rem, 21rem 0.75rem, 23.5rem 1.875rem, 26rem 0.875rem; }
+.igmcp-sky__stars::after { width: 3px; height: 3px; left: 1rem; top: 0.375rem; box-shadow: 3rem 0.5rem, 8rem 2.5rem, 11rem 0.25rem, 15rem 1.375rem, 18rem 0.25rem, 22rem 2.25rem; animation: igmcp-twinkle 2.4s ease-in-out infinite alternate; }
+@keyframes igmcp-twinkle { from { opacity: 0.25; } }
+.igmcp-sky__cloud { left: 12%; top: 1.625rem; width: 3.25rem; height: 0.875rem; border-radius: 99px; background: #ffffff; opacity: calc(0.92 - 0.86 * var(--night)); animation: igmcp-drift 16s ease-in-out infinite alternate; }
+.igmcp-sky__cloud::before { content: ""; position: absolute; left: 0.75rem; bottom: 0.25rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: inherit; box-shadow: 0.875rem 0.25rem 0 -0.1875rem #ffffff; }
+.igmcp-sky__cloud.is-small { left: 74%; top: 2.75rem; scale: 0.68; animation-duration: 23s; animation-direction: alternate-reverse; }
+@keyframes igmcp-drift { to { transform: translateX(2.5rem); } }
+.igmcp-sky__land { left: 0; bottom: 0; width: 100%; height: 2.25rem; filter: brightness(calc(1 - 0.62 * var(--night))) saturate(calc(1 - 0.35 * var(--night))); }
+.igmcp-sky__house { right: 9%; bottom: 0.625rem; width: 2.5rem; filter: brightness(calc(1 - 0.45 * var(--night))); }
+.igmcp-sky__lamp { opacity: var(--night); filter: brightness(1.8); }
+.igmcp-sky__past { display: none; left: 0; top: 0; bottom: 0; width: calc(var(--edge) + (100% - 2 * var(--edge)) * var(--past)); background: repeating-linear-gradient(-45deg, rgb(23 24 28 / 0.26) 0 3px, transparent 3px 9px); border-right: 2px solid rgb(23 24 28 / 0.45); }
+.igmcp-sky.has-past .igmcp-sky__past { display: block; }
+.igmcp-cal__ticks { --edge: 1.5rem; position: relative; height: 1.5rem; margin-top: 0.125rem; }
+.igmcp-cal__ticks span { position: absolute; left: calc(var(--edge) + (100% - 2 * var(--edge)) * var(--at)); transform: translateX(-50%); white-space: nowrap; font-size: 1rem; font-weight: 700; color: var(--quiet); }
+.igmcp-cal__hint { min-height: 1.5rem; font-size: 1rem; text-align: center; color: var(--quiet); }
+@media (max-width: 47.99rem) and (max-height: 48rem) {
+  .igmcp-cal__quick { display: flex; min-height: 3.625rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 0.1875rem 1rem; }
+  .igmcp-cal__quick button { flex: none; }
+  .igmcp-cal__days { grid-template-rows: repeat(6, 2.5rem); }
+  .igmcp-cal__days button::before { width: 2.375rem; height: 2.375rem; margin: -1.1875rem; }
+  .igmcp-sky { height: 5rem; }
+}
+@media (max-width: 47.99rem) { html:has(.igmcp-cal[open]) { overflow: hidden; } }
+@media (min-width: 48rem) {
+  .igmcp-cal { width: 52rem; margin: auto; border-radius: 2rem; box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.28); }
+  .igmcp-cal header { padding: 1.375rem 1.375rem 0.75rem 1.875rem; }
+  .igmcp-cal h2 { font-size: 1.625rem; }
+  .igmcp-cal__body { grid-template: "month quick" auto "month time" 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem 2rem; padding: 0.25rem 1.875rem; }
+  .igmcp-cal__month { grid-area: month; } .igmcp-cal__quick { grid-area: quick; } .igmcp-cal__time { grid-area: time; }
+  .igmcp-sky { height: 7.5rem; }
+  .igmcp-cal footer { padding: 1.125rem 1.875rem 1.75rem; }
+}
 
 .igmcp-go { position: fixed; inset: auto 0 0; z-index: 5; padding: 0.875rem 1rem calc(0.875rem + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--paper) 1.25rem); }
 .igmcp-go > div { max-width: 32rem; margin: 0 auto; }
