@@ -12,7 +12,7 @@ const two = (n: number): string => String(n).padStart(2, "0");
 const dayKey = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 const daysApart = (a: Date, b: Date): number => Math.round((Date.parse(dayKey(a)) - Date.parse(dayKey(b))) / 86_400_000);
 const on = (d: Date, addDays: number, minutes = 0): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + addDays, 0, minutes);
-const minutesOf = (d: Date): number => d.getHours() * 60 + d.getMinutes();
+export const minutesOf = (d: Date): number => d.getHours() * 60 + d.getMinutes();
 
 export const tomorrowAtNine = (): Date => on(new Date(), 1, 540);
 export const clock = (d: Date): string => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -56,7 +56,7 @@ function mix(a: string, b: string, t: number): string {
   };
   return `rgb(${part(0)} ${part(2)} ${part(4)})`;
 }
-function paintSky(sky: HTMLElement, minutes: number): void {
+export function paintSky(sky: HTMLElement, minutes: number): void {
   const next = Math.max(1, SKY.findIndex(([at]) => at >= minutes));
   const [a, b] = [SKY[next - 1]!, SKY[next]!];
   const t = (minutes - a[0]) / (b[0] - a[0]);
@@ -72,7 +72,7 @@ function paintSky(sky: HTMLElement, minutes: number): void {
   sky.classList.toggle("is-night", !day);
 }
 
-const SCENE = `<span class="igmcp-sky__stars"></span><span class="igmcp-sky__cloud"></span><span class="igmcp-sky__cloud is-small"></span>
+export const SCENE = `<span class="igmcp-sky__stars"></span><span class="igmcp-sky__cloud"></span><span class="igmcp-sky__cloud is-small"></span>
 <span class="igmcp-sky__sun"></span><span class="igmcp-sky__moon"></span>
 <svg class="igmcp-sky__land" viewBox="0 0 400 44" preserveAspectRatio="none" aria-hidden="true"><path fill="#8CCB8A" d="M0 22C50 4 96 8 150 20s100 10 150-4 76-8 100-2v30H0z"/><path fill="#5FAE74" d="M0 32c60-14 110-10 170-2s150 8 230-10v24H0z"/></svg>
 <svg class="igmcp-sky__house" viewBox="0 0 44 34" aria-hidden="true"><path fill="#FFF6E3" d="M8 15h24v17H8z"/><path fill="#E8503A" d="M4 16 20 3l16 13z"/><path fill="#B93C29" d="M27 4h4v7l-4-3z"/><path fill="#8A5A3C" d="M12 22h6v10h-6z"/><path fill="#9CC9DE" d="M22 20h7v6h-7z"/><path class="igmcp-sky__lamp" fill="#FFD21F" d="M22 20h7v6h-7z"/></svg>

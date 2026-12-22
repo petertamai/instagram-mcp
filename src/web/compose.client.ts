@@ -2,7 +2,7 @@
 // The post page: add photos or a video, write the caption, choose when, press one button.
 import { EMOJI } from "./emoji";
 import { loadImage, MediaProblem, prepare, toJpeg, type Prepared } from "./media";
-import { clock, openPicker, sayDay, tomorrowAtNine, zone } from "./picker";
+import { SCENE, minutesOf, paintSky, clock, openPicker, sayDay, tomorrowAtNine, zone } from "./picker";
 
 type Status = "draft" | "queued" | "scheduled" | "working" | "posted" | "failed";
 type Shape = "auto" | "portrait" | "square" | "wide";
@@ -117,12 +117,18 @@ async function sendPatiently(path: string, blob: Blob, onProgress: (loaded: numb
 /* The editing screen */
 
 let el: Record<
-  "file" | "add" | "addText" | "blank" | "zone" | "space" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "about" | "rest" |
+  "file" | "add" | "addText" | "blank" | "blankText" | "slotSky" | "clock" | "zone" | "space" | "phone" | "stage" | "reel" | "count" | "dots" | "bars" | "words" | "strip" | "tools" | "fit" | "tiles" | "asIs" | "about" | "rest" |
   "caption" | "text" | "left" | "emoji" | "smile" | "slot" | "day" | "hour" | "go" | "sum" | "write" | "alert" | "said" | "restore" | "drop",
   HTMLElement
 >;
 const $ = <T extends HTMLElement>(name: keyof typeof el): T => el[name] as T;
 
+const SIGNAL = `<svg viewBox="0 0 54 14" fill="currentColor"><rect y="8" width="3" height="5" rx="1"/><rect x="4.5" y="6" width="3" height="7" rx="1"/><rect x="9" y="3.500" width="3" height="9.500" rx="1"/><rect x="13.500" y="1" width="3" height="12" rx="1"/><rect x="25.500" y="1.500" width="23" height="11" rx="3.500" fill="none" stroke="currentColor" stroke-width="1.200"/><rect x="27.500" y="3.500" width="16" height="7" rx="2"/><rect x="50" y="5" width="2" height="4" rx="1"/></svg>`;
+/** Three printed pictures that fan out when a file, or just the mouse, comes near. */
+const FAN = `<svg class="igmcp-fan" viewBox="0 0 200 120" aria-hidden="true">
+<g><rect x="62" y="16" width="76" height="90" rx="6" fill="#fff"/><path fill="#9BD5F2" d="M68 22h64v60H68z"/><circle cx="116" cy="38" r="8" fill="#FFD21F"/><path fill="#5FAE74" d="M68 82V66l18-18 16 18 10-9 20 18v7z"/></g>
+<g><rect x="62" y="16" width="76" height="90" rx="6" fill="#fff"/><path fill="#26326B" d="M68 22h64v60H68z"/><path fill="#7A5F9C" d="M68 60h64v22H68z"/><path fill="#fff" d="M92 40v26l22-13z"/></g>
+<g><rect x="62" y="16" width="76" height="90" rx="6" fill="#fff"/><path fill="#FFD9C7" d="M68 22h64v60H68z"/><path fill="#8A5A3C" d="M80 56h40v20H80z"/><path fill="#FFF6E3" d="M78 48h44v11c-6 6-9-2-15 3-6 4-9-3-15 0-6 2-10 0-14-4z"/><circle cx="100" cy="42" r="6" fill="#E8503A"/></g></svg>`;
 const pic = `<span class="igmcp-who__pic"></span>`;
 const name = `<span class="igmcp-who__name"></span>`;
 const who = `<div class="igmcp-who">${pic}<span><small>Posting to</small>${name}</span></div>`;
@@ -137,12 +143,14 @@ function mountEditor(): void {
 </section>
 <section class="igmcp-show" aria-label="How it looks on Instagram">
   <input data-el="file" type="file" hidden>
+  <div class="igmcp-device"><div class="igmcp-screen">
+  <div class="igmcp-status" aria-hidden="true"><span data-el="clock"></span><i></i>${SIGNAL}</div>
   <div class="igmcp-phone" data-el="phone">
     <div class="igmcp-ig__top">${pic}${name}<b>•••</b></div>
     <div class="igmcp-ig__stage" data-el="stage">
       <div class="igmcp-reel" data-el="reel" tabindex="0" aria-label="Preview"></div>
       <button class="igmcp-add" type="button" data-el="add">${I.photo}<span data-el="addText"></span><small>or drag them here</small></button>
-      <p class="igmcp-blank" data-el="blank"></p>
+      <div class="igmcp-blank igmcp-sky" data-el="blank">${SCENE}<strong data-el="blankText"></strong></div>
       <span class="igmcp-count" data-el="count"></span>
       <button type="button" class="igmcp-ig__turn" data-do="prev" aria-label="One back">${I.left}</button><button type="button" class="igmcp-ig__turn is-next" data-do="next" aria-label="Next one">${I.right}</button>
     </div>
@@ -150,12 +158,13 @@ function mountEditor(): void {
     <div class="igmcp-ig__reel"><div class="igmcp-ig__side">${I.heart}${I.talk}${I.share}<b>•••</b></div><div class="igmcp-ig__who">${pic}${name}</div><p data-words></p></div>
     <div class="igmcp-ig__story"><div class="igmcp-ig__bars" data-el="bars"></div><div class="igmcp-ig__who">${pic}${name}<span>now</span></div><div class="igmcp-ig__reply"><span>Send message</span>${I.heart}${I.share}</div></div>
   </div>
+  </div></div>
   <p class="igmcp-small">How it looks on Instagram</p>
 </section>
 <div class="igmcp-side" data-el="rest">
 <div class="igmcp-card igmcp-media">
-  <h2><b>1</b>Photos and videos</h2>
-  <button class="igmcp-zone" type="button" data-do="more" data-el="space">${I.photo}<strong data-el="zone"></strong><span>or</span><em>Choose from this computer</em></button>
+  <h2><b data-step="1">1</b>Photos and videos</h2>
+  <button class="igmcp-zone" type="button" data-do="more" data-el="space">${FAN}${I.photo}<strong data-el="zone"></strong><span>or</span><em>Choose from this computer</em></button>
   <section aria-label="Photos and videos">
     <div class="igmcp-strip" data-el="strip"></div>
     <div class="igmcp-tools" data-el="tools">
@@ -172,7 +181,7 @@ function mountEditor(): void {
 </div>
 <div class="igmcp-card igmcp-write">
   <section>
-    <h2><b>2</b>Caption</h2>
+    <h2><b data-step="2">2</b>Caption</h2>
     <div class="igmcp-words" data-el="caption">
       <textarea data-el="text" aria-label="Caption" placeholder="Write something nice" autocapitalize="sentences" enterkeyhint="enter"></textarea>
       <div class="igmcp-bar"><button type="button" data-el="smile" aria-label="Emojis" aria-expanded="false">😊</button><button type="button" data-do="hash" aria-label="Add a hashtag">#</button><output data-el="left"></output></div>
@@ -181,9 +190,9 @@ function mountEditor(): void {
     </div>
   </section>
   <section class="igmcp-when" aria-label="When to post">
-    <h2><b>3</b>When</h2>
+    <h2><b data-step="3">3</b>When</h2>
     <div class="igmcp-tabs" role="group" aria-label="When to post"><button type="button" data-when="now">Now</button><button type="button" data-when="later">Later</button></div>
-    <button class="igmcp-slot" type="button" data-el="slot">${I.day}<span><strong data-el="day"></strong><span data-el="hour"></span></span><b>Change</b></button>
+    <button class="igmcp-slot" type="button" data-el="slot"><span class="igmcp-sky" data-el="slotSky">${SCENE}</span><span><strong data-el="day"></strong><span data-el="hour"></span></span><b>Change</b></button>
   </section>
 </div>
 </div>
@@ -582,7 +591,7 @@ function drawFrame(): void {
   el.stage.style.aspectRatio = format === "post" ? String(any ? ratio() : 1) : "";
   el.addText.textContent = { post: "Add photos or a video", reel: "Add a video", story: "Add a photo or a video" }[format];
   el.zone.textContent = any ? "Drag more here, or click" : { post: "Drag photos or a video here", reel: "Drag a video here", story: "Drag a photo or a video here" }[format];
-  el.blank.textContent = `Your ${format === "reel" ? "video" : "photo"} shows here`;
+  el.blankText.textContent = `Your ${format === "reel" ? "video" : "photo"} shows here`;
   el.caption.classList.toggle("is-off", format === "story");
   $<HTMLTextAreaElement>("text").disabled = format === "story";
   if (format === "story" && !el.emoji.hidden) toggleEmoji();
@@ -810,7 +819,7 @@ function refresh(): void {
   }
   $<HTMLButtonElement>("slot").disabled = !later;
   el.day.textContent = later ? sayDay(at, true) : "Right away";
-  el.hour.textContent = later ? `${clock(at)}, ${zone()}` : "As soon as you press Post";
+  el.hour.textContent = later ? `${clock(at)}, ${zone()}` : "When you press Post";
   const go = $<HTMLButtonElement>("go");
   const uploading = items.find((item) => item.progress < 1);
   go.disabled = busy || sending || Boolean(uploading);
@@ -826,6 +835,19 @@ function refresh(): void {
     go.textContent = later ? `${verb} ${sayDay(at)} at ${clock(at)}` : `${verb} now`;
   }
   el.sum.textContent = summary(Boolean(wrong));
+  // The little sky and the phone show the moment the post goes out.
+  const moment = later ? at : new Date();
+  el.clock.textContent = clock(moment).replace(/\s?[AP]M$/i, "");
+  paintSky(el.slotSky, minutesOf(moment));
+  paintSky(el.blank, minutesOf(moment));
+  const ready = items.length > 0 && !uploading && !sending;
+  const done = [ready && !wrong, format === "story" ? ready : Boolean($<HTMLTextAreaElement>("text").value.trim()), ready];
+  for (const step of app.querySelectorAll<HTMLElement>("[data-step]")) {
+    const ok = Boolean(done[Number(step.dataset.step) - 1]);
+    if (step.classList.contains("is-done") === ok) continue;
+    step.classList.toggle("is-done", ok);
+    step.innerHTML = ok ? I.tick : step.dataset.step!;
+  }
   el.write.classList.toggle("is-off", !items.length || format === "story");
   el.write.textContent = $<HTMLTextAreaElement>("text").value.trim() ? "Edit caption" : "Add a caption";
 }

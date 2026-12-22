@@ -165,7 +165,18 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 /* The phone: one fixed screen, whatever is inside. It shows the post the way Instagram does. */
 .igmcp-show { display: grid; justify-items: center; gap: 0.5rem; }
-.igmcp-phone { position: relative; width: clamp(14rem, calc((100svh - 24.5rem) * 0.5625), 22rem); aspect-ratio: 9 / 16; box-sizing: content-box; border: 0.4375rem solid #17181c; border-radius: 2.25rem; overflow: hidden; background: #ffffff; color: #17181c; container-type: inline-size; font-size: 0.875rem; line-height: 1.35; }
+.igmcp-device { position: relative; padding: 0.4375rem; border-radius: 2.75rem; background: linear-gradient(120deg, #5d606b, #1d1e23 14% 86%, #6a6d78); box-shadow: inset 0 0 0 1px #868a96, inset 0 0 0 3px #101114, 0 0.625rem 1rem -0.625rem rgb(16 18 28 / 0.5); }
+.igmcp-device::before, .igmcp-device::after { content: ""; position: absolute; z-index: -1; width: 0.375rem; border-radius: 0.1875rem; background: #3a3c44; }
+.igmcp-device::before { left: -0.1875rem; top: 21%; height: 2.5rem; box-shadow: 0 3.25rem 0 #3a3c44; }
+.igmcp-device::after { right: -0.1875rem; top: 25%; height: 4.25rem; }
+.igmcp-show { isolation: isolate; }
+.igmcp-screen { border-radius: 2.3125rem; overflow: hidden; background: #ffffff; color: #17181c; }
+.igmcp-screen:has(.igmcp-phone:not([data-format="post"])) { background: #000000; color: #ffffff; }
+.igmcp-status { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 2.25rem; padding: 0.25rem 1.125rem 0 1.375rem; font-size: 1rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.igmcp-status i { width: 4.25rem; height: 1.25rem; border-radius: 99px; background: radial-gradient(circle at calc(100% - 0.625rem) 50%, #2b3a6e 0 0.125rem, #17181c 0.1875rem 0.3125rem, transparent 0.375rem) #000000; }
+.igmcp-screen:has(.igmcp-phone:not([data-format="post"])) .igmcp-status i { background-color: #17181c; }
+.igmcp-status svg { justify-self: end; width: 3.125rem; height: 0.8125rem; }
+.igmcp-phone { position: relative; width: clamp(14rem, calc((100svh - 26.5rem) * 0.5625), 22rem); aspect-ratio: 9 / 16; overflow: hidden; background: #ffffff; color: #17181c; container-type: inline-size; font-size: 0.875rem; line-height: 1.35; }
 .igmcp-phone .igmcp-who__pic { width: 2rem; height: 2rem; font-size: 1rem; }
 .igmcp-phone .igmcp-who__name { font-weight: 800; }
 .igmcp-ig__top { display: flex; align-items: center; gap: 0.5rem; height: 3rem; padding: 0 0.75rem; }
@@ -237,7 +248,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-side, .igmcp-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
 .igmcp-side { padding-top: 0.5rem; }
 /* On a phone the steps appear once there is a photo. On a computer they are always there. */
-.igmcp-side.is-empty, .igmcp-media > h2, .igmcp-zone, .igmcp-blank, .igmcp-card h2 b { display: none; }
+.igmcp-side.is-empty, .igmcp-media > h2, .igmcp-zone, .igmcp-sky.igmcp-blank, .igmcp-card h2 b { display: none; }
 .igmcp-strip { display: flex; gap: 0.625rem; overflow-x: auto; padding: 0.5rem; margin: 0.5rem -0.5rem 0; scrollbar-width: none; }
 .igmcp-strip button { flex: none; width: 4.5rem; height: 4.5rem; border-radius: 1.125rem; overflow: hidden; position: relative; background: var(--field); padding: 0; }
 .igmcp-strip img, .igmcp-strip video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
@@ -286,14 +297,14 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-when .igmcp-tabs button { min-height: 3.75rem; font-size: 1.1875rem; }
 .igmcp-slot { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 5rem; margin-top: 0.75rem; padding: 0.75rem 0.75rem 0.75rem 1.125rem; border-radius: 1.25rem; background: var(--field); text-align: left; transition: background 0.12s; }
 .igmcp-slot:hover { background: var(--line); }
-.igmcp-slot > svg { flex: none; width: 1.875rem; height: 1.875rem; }
-.igmcp-slot > span { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.igmcp-slot > .igmcp-sky { flex: none; display: block; zoom: 0.5; width: 10.5rem; height: 6.5rem; margin: 0; }
+.igmcp-slot > span:not(.igmcp-sky) { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
 .igmcp-slot strong { font-size: 1.1875rem; font-weight: 800; }
-.igmcp-slot > span > span { font-size: 1rem; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.igmcp-slot:hover > span > span { color: var(--ink); }
+.igmcp-slot > span:not(.igmcp-sky) > span { font-size: 1rem; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.igmcp-slot:hover > span:not(.igmcp-sky) > span { color: var(--ink); }
 .igmcp-slot b { flex: none; padding: 0.625rem 0.75rem; border-radius: 0.875rem; background: var(--paper); font-size: 1rem; font-weight: 800; }
 .igmcp-slot[disabled] { cursor: default; background: var(--field); }
-.igmcp-slot[disabled] > span > span { color: var(--quiet); }
+.igmcp-slot[disabled] > span:not(.igmcp-sky) > span { color: var(--quiet); }
 .igmcp-slot[disabled] b { display: none; }
 
 /* The day and time picker */
@@ -416,61 +427,104 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .igmcp-print.is-busy { animation: igmcp-sway 1.6s ease-in-out infinite alternate; }
 @keyframes igmcp-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 
+/* A computer or a tablet on its side: everything on one screen, with nothing to scroll and nothing floating. */
 @media (min-width: 60rem) {
-  .igmcp-post { --bar: 5.5rem; max-width: 84rem; grid-template: "kind show" auto "rest show" 1fr / minmax(0, 1fr) auto; gap: 0.75rem 4rem; padding-inline: 2rem; align-items: start; }
+  .igmcp-post { --tall: clamp(29rem, calc(100svh - 9.5rem), 48rem); max-width: 84rem; padding: 1rem 2rem 1.5rem; grid-template: "kind kind kind" auto "media write show" var(--tall) / minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.75rem 1.25rem; }
   .igmcp-who { max-width: 84rem; padding: 1rem 2rem; }
-  .igmcp-kind { grid-area: kind; } .igmcp-side { grid-area: rest; padding: 0; }
-  .igmcp-kind p { text-align: left; }
-  .igmcp-show { grid-area: show; position: sticky; top: 1rem; }
-  .igmcp-phone { width: clamp(16rem, calc((100svh - 14.5rem) * 0.5625), 24rem); }
-  .igmcp-go > div:not(.igmcp-alert) { max-width: 80rem; grid-template-columns: minmax(0, 1fr) 24rem; align-items: center; gap: 2rem; }
-  .igmcp-go__line p { font-size: 1.125rem; }
-  .igmcp-go__line button { display: none; }
-  .igmcp-alert { max-width: 40rem; }
-  .igmcp-kind p { min-height: 1.5rem; }
-  .igmcp-side, .igmcp-side.is-empty { display: grid; gap: 1.25rem; }
-  .igmcp-card { align-content: start; gap: 1.25rem; padding: 1.25rem; border-radius: 1.75rem; box-shadow: inset 0 0 0 2px var(--line); }
-  .igmcp-card h2 { display: flex; align-items: center; gap: 0.625rem; }
-  .igmcp-card h2 b { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 1.0625rem; }
-  .igmcp-fit h2 { font-size: 1.125rem; }
-  .igmcp-media { gap: 0.625rem; min-height: 31.5rem; }
-  .is-empty .igmcp-media { grid-template-rows: auto 1fr; align-content: stretch; }
-  .is-empty .igmcp-zone { display: grid; place-content: center; justify-items: center; gap: 0.625rem; padding: 1.5rem; border: 0.1875rem dashed var(--ink); border-radius: 1.25rem; background: var(--field); text-align: center; line-height: 1.25; transition: background 0.12s; }
+  .igmcp-who:has(+ .igmcp-post) { position: absolute; left: 0; right: 0; padding-top: 1.6875rem; }
+  .igmcp-who:has(+ .igmcp-post) > span:last-child { max-width: 11rem; }
+  .igmcp-who:has(+ .igmcp-post) .igmcp-who__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .igmcp-kind { grid-area: kind; position: relative; margin-left: 16rem; }
+  .igmcp-kind p { min-height: 1.5rem; text-align: left; }
+
+  .igmcp-side, .igmcp-side.is-empty { display: contents; }
+  .igmcp-card, .igmcp-show { min-height: 0; padding: 1rem; border-radius: 1.75rem; box-shadow: inset 0 0 0 2px var(--line); }
+  .igmcp-card { align-content: start; gap: 0.625rem; }
+  .igmcp-media { grid-area: media; }
+  .igmcp-write { grid-area: write; grid-template-rows: minmax(0, 1fr) auto; gap: 0.875rem; padding-bottom: 5.375rem; }
+  .igmcp-show { grid-area: show; align-content: start; gap: 0.625rem; }
+  .igmcp-card h2, .igmcp-show > .igmcp-small { display: flex; align-items: center; gap: 0.625rem; min-height: 2rem; margin-bottom: 0.625rem; font-size: 1.1875rem; font-weight: 800; line-height: 1.2; color: var(--ink); }
+  .igmcp-media > h2, .igmcp-show > .igmcp-small { margin-bottom: 0; }
+  .igmcp-show > .igmcp-small { order: -1; }
+  .igmcp-card h2 b { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 1.0625rem; }
+  .igmcp-card h2 b.is-done { background: var(--sun); color: var(--on-sun); animation: igmcp-pop 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .igmcp-card h2 b svg { width: 1.25rem; height: 1.25rem; }
+  .igmcp-phone { width: calc((var(--tall) - 7.75rem) * 0.5625); }
+
+  .igmcp-zone { display: flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 3rem; padding: 0 1rem; border: 0.1875rem dashed var(--ink); border-radius: 1.125rem; background: var(--field); line-height: 1.25; transition: background 0.12s; }
   .igmcp-zone:hover { background: var(--line); }
-  .igmcp-zone svg { width: 4rem; height: 4rem; }
-  .igmcp-zone strong { font-size: 1.5rem; font-weight: 900; text-wrap: balance; }
+  .igmcp-zone > svg:not(.igmcp-fan) { width: 1.75rem; height: 1.75rem; }
+  .igmcp-zone strong { font-size: 1.0625rem; font-weight: 800; text-wrap: balance; }
+  .igmcp-zone :is(.igmcp-fan, span, em) { display: none; }
+  .igmcp-zone.is-full { visibility: hidden; }
+  .is-empty .igmcp-media { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+  .is-empty .igmcp-zone { display: grid; place-content: center; justify-items: center; gap: 0.5rem; border-radius: 1.25rem; }
+  .is-empty .igmcp-zone > svg:not(.igmcp-fan) { display: none; }
+  .is-empty .igmcp-zone .igmcp-fan { display: block; width: min(100%, 15rem); overflow: visible; }
+  .is-empty .igmcp-zone :is(span, em) { display: block; }
+  .is-empty .igmcp-zone strong { font-size: 1.5rem; font-weight: 900; }
   .igmcp-zone em { padding: 0.75rem 1.25rem; border-radius: 1rem; background: var(--sun); color: var(--on-sun); font-style: normal; font-weight: 800; }
+  .igmcp-fan g { transform-origin: 100px 120px; transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1); filter: drop-shadow(0 2px 5px rgb(16 18 28 / 0.28)); }
+  .igmcp-fan g:nth-child(1) { transform: rotate(-14deg) translateX(-22px); }
+  .igmcp-fan g:nth-child(2) { transform: rotate(14deg) translateX(22px); }
+  .igmcp-zone:hover .igmcp-fan g:nth-child(1) { transform: rotate(-24deg) translateX(-34px); }
+  .igmcp-zone:hover .igmcp-fan g:nth-child(2) { transform: rotate(24deg) translateX(34px); }
+  .igmcp-zone:hover .igmcp-fan g:nth-child(3) { transform: translateY(-8px); }
   .is-empty :is(section[aria-label="Photos and videos"], .igmcp-fit) { display: none; }
-  .igmcp-side:not(.is-empty) .igmcp-zone { display: flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 3.5rem; padding: 0 1rem; border: 0.1875rem dashed var(--ink); border-radius: 1.125rem; background: var(--field); }
-  .igmcp-side:not(.is-empty) .igmcp-zone:hover { background: var(--line); }
-  .igmcp-side:not(.is-empty) .igmcp-zone :is(span, em) { display: none; }
-  .igmcp-side:not(.is-empty) .igmcp-zone svg { width: 1.75rem; height: 1.75rem; }
-  .igmcp-side:not(.is-empty) .igmcp-zone strong { font-size: 1.0625rem; font-weight: 800; }
-  .igmcp-side .igmcp-zone.is-full { visibility: hidden; }
-  .igmcp-strip { height: 6.125rem; margin-top: 0; scrollbar-width: thin; }
+  .igmcp-strip { height: 5.875rem; margin-top: 0; scrollbar-width: thin; }
   .igmcp-strip .igmcp-more { display: none; }
-  .igmcp-tools { margin-top: 0.25rem; }
+  .igmcp-tools { margin-top: 0; }
   .igmcp-tools button { min-height: 2.75rem; }
   .igmcp-fit { min-height: 0; }
+  .igmcp-fit h2 { min-height: 0; margin-bottom: 0.375rem; font-size: 1.125rem; }
+  .igmcp-fit p { margin-top: 0.375rem; }
   .igmcp-fit__tiles i { width: 3.5rem; height: 3.5rem; }
-  .igmcp-add { display: none; }
-  .is-empty .igmcp-blank { position: absolute; inset: 0; display: grid; place-content: center; padding: 1rem; background: #e9ebef; color: #17181c; font-size: 1.125rem; font-weight: 700; text-align: center; }
-}
-@media (min-width: 75rem) {
-  .igmcp-post { column-gap: 2rem; padding-top: 1rem; }
-  .igmcp-who:has(+ .igmcp-post) { position: absolute; left: 0; right: 0; padding-top: 1.6875rem; }
-  .igmcp-who:has(+ .igmcp-post) > span:last-child { max-width: 13rem; }
-  .igmcp-who:has(+ .igmcp-post) .igmcp-who__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .igmcp-kind { position: relative; margin-left: 18rem; }
-  .igmcp-phone { width: clamp(16rem, calc((100svh - 11rem) * 0.5625), 24rem); }
-  .igmcp-go { padding-inline: 2rem; }
-  .igmcp-side, .igmcp-side.is-empty { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .igmcp-card { min-height: clamp(31.5rem, calc(100svh - 14.25rem), 40rem); }
-  .igmcp-write { grid-template-rows: 1fr auto; }
-  .igmcp-write > section:first-child { display: grid; grid-template-rows: auto 1fr; }
-  .igmcp-words { display: flex; flex-direction: column; }
-  .igmcp-words textarea { flex: 1; }
+
+  .igmcp-write > section:first-child { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+  .igmcp-words { display: flex; flex-direction: column; min-height: 0; }
+  .igmcp-words textarea { flex: 1; min-height: 0; }
+  .igmcp-bar { padding: 0 1.25rem 0.25rem 0.375rem; }
+  .igmcp-bar button { height: 2.75rem; }
   /* Beside the caption, so the words stay in sight. */
-  .igmcp-emoji { left: auto; right: calc(100% + 2.75rem); bottom: 0; width: 24rem; }
+  .igmcp-emoji { left: auto; right: calc(100% + 3.25rem); bottom: 0; width: 100%; }
+  .igmcp-when .igmcp-tabs button { min-height: 2.75rem; }
+  .igmcp-slot { min-height: 4.5rem; margin-top: 0.625rem; padding: 0.5rem 0.625rem; }
+
+  /* The last step sits at the end of the steps, in the same card. */
+  .igmcp-go { grid-area: write; align-self: end; position: relative; inset: auto; margin: 1rem; padding: 0; background: none; box-shadow: none; }
+  .igmcp-go > div:not(.igmcp-alert) { max-width: none; }
+  .igmcp-go__line { display: none; }
+  .igmcp-go .igmcp-btn { min-height: 3.5rem; }
+  .igmcp-side.is-empty ~ .igmcp-go .igmcp-btn { background: var(--field); }
+  .igmcp-side.is-empty ~ .igmcp-go .igmcp-btn:hover { background: var(--line); }
+  .igmcp-alert { left: 0; right: 0; }
+
+  .igmcp-add { display: none; }
+  .is-empty .igmcp-sky.igmcp-blank { position: absolute; inset: 0; display: block; height: auto; margin: 0; border-radius: 0; }
+  .igmcp-blank :is(.igmcp-sky__sun, .igmcp-sky__moon) { top: calc(var(--y) * 0.7); }
+  .igmcp-blank strong { left: 50%; top: 67%; translate: -50% -50%; padding: 0.5rem 1rem; border-radius: 99px; background: #ffffff; color: #17181c; font-size: 1rem; line-height: 1.25; text-align: center; width: max-content; max-width: calc(100% - 1rem); }
+  .igmcp-phone.is-empty :is(.igmcp-ig__reel, .igmcp-ig__story) { color: #ffffff; background: linear-gradient(rgb(0 0 0 / 0.66), transparent 24% 62%, rgb(0 0 0 / 0.82) 88%); }
+}
+/* A narrow tablet: the same three cards with tighter buttons. */
+@media (min-width: 60rem) and (max-width: 74.99rem) {
+  .igmcp-tools button { padding: 0 0.25rem; }
+  .igmcp-tools [data-do="remove"] svg, .igmcp-slot b { display: none; }
+  .igmcp-zone { padding: 0 0.5rem; gap: 0.5rem; }
+  .igmcp-side:not(.is-empty) .igmcp-zone strong { font-size: 1rem; white-space: nowrap; }
+  .igmcp-zone em { padding-inline: 0.75rem; font-size: 1rem; }
+  .igmcp-slot > .igmcp-sky { width: 7rem; }
+  .igmcp-go .igmcp-btn { padding: 0.25rem 0.5rem; font-size: 1.0625rem; }
+}
+@media (max-width: 27rem) { .igmcp-slot { gap: 0.625rem; padding-left: 0.75rem; } .igmcp-slot > .igmcp-sky { width: 6.5rem; } .igmcp-slot b { padding-inline: 0.625rem; } }
+/* A short laptop screen: the whole phone gets smaller, like a picture of it, so nothing inside is squeezed. */
+@media (min-width: 60rem) and (max-height: 46.99rem) {
+  .igmcp-device { zoom: 0.76; }
+  .igmcp-phone { width: calc((var(--tall) - 7rem) * 0.5625 / 0.76); }
+}
+/* A tall screen has room for bigger pictures. */
+@media (min-width: 75rem) and (min-height: 50rem) {
+  .igmcp-strip { height: 7.5rem; }
+  .igmcp-strip button { width: 6rem; height: 6rem; }
+  .igmcp-fit__tiles i { width: 5rem; height: 5rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
