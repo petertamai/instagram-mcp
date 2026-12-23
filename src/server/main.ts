@@ -1,4 +1,5 @@
 // instagram-mcp/src/server/main.ts
+import "./preflight";
 import { serveAsset } from "./assets";
 import { IG_API_VERSION, igConfigured, loginMode, MCP_PATH, PORT, PUBLIC_URL, storageConfigured } from "./config";
 import { initDatabase, loadSettings } from "./db";
@@ -58,11 +59,11 @@ async function route(req: Request, server: { requestIP(req: Request): { address:
     return locked(req) ? askPassword(url) : handleAuthorize(url);
   }
   if (path === "/auth/instagram/callback" && method === "GET") return handleInstagramCallback(req, url);
-  if (path === "/auth/instagram/select" && method === "GET") return handleAccountSelect(url);
+  if (path === "/auth/instagram/select" && (method === "GET" || method === "POST")) return handleAccountSelect(req);
   if (path === "/meta/webhook" && (method === "GET" || method === "POST")) return handleWebhook(req, url);
   if (path === "/login" && (method === "GET" || method === "POST")) return handleLogin(req, url, ip);
   if (path === "/setup" && (method === "GET" || method === "POST")) {
-    if (rateLimited(`setup:${ip}`, 20, 60_000)) return messagePage("One moment", "Please wait a minute and try again.", 429);
+    if (rateLimited(`setup:${ip}`, 60, 60_000)) return messagePage("One moment", "Please wait a minute and try again.", 429);
     return handleSetup(req, url);
   }
   if (path.startsWith("/p/")) {

@@ -49,6 +49,10 @@ ${tap(2, row("Account type and tools", "›"))}${tap(3, row("Switch to professio
     `${title("Instagram accounts")}<span>${tap(3, btn("+ Add"))}</span>${grey("l", "m")}`,
     [item("Users"), tap(1, item("Accounts")), item("&nbsp; Pages"), tap(2, on("&nbsp; Instagram accounts"))],
   ),
+  messages: phone(
+    "In the Instagram app: open Settings, then Messages and story replies, then Message controls, and turn on Allow access to messages.",
+    `${title("Settings")}${tap(1, row("Messages and story replies", "›"))}${tap(2, row("Message controls", "›"))}${tap(3, row("Allow access to messages", "On"))}${grey("m")}`,
+  ),
   createApp: browser("On the My Apps page press Create App.", DEV, `<span class="igmcp-d-line">${title("Apps")}${tap(1, btn("Create App"))}</span>${grey("l", "m")}`),
   appDetails: browser(
     "App details: type any app name, check the email, then press Next.",

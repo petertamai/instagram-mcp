@@ -47,6 +47,9 @@ export function judge(err: unknown): "account" | "person" | "unknown" {
   return "person";
 }
 
+const ALLOW_ACCESS =
+  "On the phone, in the Instagram app, open Settings, then Messages and story replies, then Message controls, and turn on Allow access to messages. The Instagram website does not show this setting.";
+
 /** Meta's reason in words the account owner can act on. */
 function explain(err: unknown): string {
   const text = errorMessage(err);
@@ -59,11 +62,11 @@ function explain(err: unknown): string {
   if (subcode === 2534025) return "Instagram does not allow a private reply to this comment. It may have had one already.";
   if (subcode === 2534037 || subcode === 2018300) return "Another app is handling this conversation, so Instagram refused the message.";
   if (subcode === 2534041) {
-    return "Messages are switched off for connected apps. In the Instagram app, open the message settings and turn on Allow access to messages.";
+    return `Messages are switched off for connected apps. ${ALLOW_ACCESS}`;
   }
   if (code === 613 || code === 4 || code === 17 || code === 32) return "Instagram's limit for messages is reached. Try again in an hour.";
   if (code === 3 || code === 10 || (code >= 200 && code < 300)) {
-    return `Instagram did not allow this (${text}). Check three things: the Meta app has the permission instagram_manage_messages and the account was connected again after adding it; Allow access to messages is on in the Instagram app; and, for people without a role on the Meta app, Meta may have to review the app first.`;
+    return `Instagram did not allow this (${text}). The usual reason: messages are switched off for connected apps. ${ALLOW_ACCESS} If it is on already, check two more things: the Meta app has the permission instagram_manage_messages and the account was connected again after adding it; and, for people without a role on the Meta app, Meta may have to review the app first.`;
   }
   return text;
 }

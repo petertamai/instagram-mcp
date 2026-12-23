@@ -1,11 +1,12 @@
 // instagram-mcp/src/server/crypto.ts
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { TOKEN_ENCRYPTION_KEY } from "./config";
+import { KEY_MIN, TOKEN_ENCRYPTION_KEY } from "./config";
 import { fatal } from "./log";
 
-if (!TOKEN_ENCRYPTION_KEY) fatal("TOKEN_ENCRYPTION_KEY is required (base64 of 32 random bytes)");
-const ENC_KEY = Buffer.from(TOKEN_ENCRYPTION_KEY, "base64");
-if (ENC_KEY.length !== 32) fatal("TOKEN_ENCRYPTION_KEY must decode to exactly 32 bytes");
+if (TOKEN_ENCRYPTION_KEY.length < KEY_MIN) fatal(`TOKEN_ENCRYPTION_KEY needs at least ${KEY_MIN} characters`);
+// Base64 of 32 bytes is used as it is: every login stored before other keys were allowed depends on that.
+const decoded = Buffer.from(TOKEN_ENCRYPTION_KEY, "base64");
+const ENC_KEY = decoded.length === 32 ? decoded : createHash("sha256").update(TOKEN_ENCRYPTION_KEY).digest();
 
 export const sha256Hex = (value: string): string => createHash("sha256").update(value).digest("hex");
 export const sha256Base64Url = (value: string): string => createHash("sha256").update(value).digest("base64url");

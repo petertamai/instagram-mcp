@@ -72,6 +72,9 @@ export async function initDatabase(): Promise<void> {
       expires_at timestamptz not null,
       created_at timestamptz not null default now()
     )`;
+  // Every account of one connection, as JSON, with ig_user_id first. Empty in rows from before that: then it is ig_user_id alone.
+  await sql`alter table oauth_codes add column if not exists account_ids text`;
+  await sql`alter table oauth_tokens add column if not exists account_ids text`;
   await sql`create index if not exists oauth_tokens_user_idx on oauth_tokens (ig_user_id)`;
   await sql`create index if not exists oauth_tokens_expiry_idx on oauth_tokens (expires_at)`;
   await sql`
@@ -202,8 +205,13 @@ export async function deleteUserData(id: string): Promise<number> {
     ig_user_id: string;
   }>;
   for (const user of users) {
+    // A connection with other accounts goes on with those. One that has no other account ends.
+    await sql`
+      update oauth_tokens
+      set account_ids = (account_ids::jsonb - ${user.ig_user_id}::text)::text, ig_user_id = (account_ids::jsonb - ${user.ig_user_id}::text) ->> 0
+      where account_ids::jsonb @> to_jsonb(${user.ig_user_id}::text) and jsonb_array_length(account_ids::jsonb) > 1`;
     await sql`delete from oauth_tokens where ig_user_id = ${user.ig_user_id}`;
-    await sql`delete from oauth_codes where ig_user_id = ${user.ig_user_id}`;
+    await sql`delete from oauth_codes where ig_user_id = ${user.ig_user_id} or account_ids::jsonb @> to_jsonb(${user.ig_user_id}::text)`;
     await sql`delete from private_replies where ig_user_id = ${user.ig_user_id}`;
     const posts = (await sql`select id from posts where ig_user_id = ${user.ig_user_id}`) as Array<{ id: string }>;
     for (const post of posts) await trashMedia(post.id);

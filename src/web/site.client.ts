@@ -1,5 +1,5 @@
 // instagram-mcp/src/web/site.client.ts
-// Copy buttons and tabs on the home and setup pages.
+// Copy buttons, tabs, hidden boxes and checks while typing, on the home, guide and setup pages.
 document.addEventListener("click", async (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("[data-copy]");
   if (!button) return;
@@ -18,10 +18,38 @@ document.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("[data-show]");
   const input = button && (document.getElementById(button.dataset.show!) as HTMLInputElement);
   if (!button || !input) return;
-  const hidden = input.type === "password";
-  input.type = hidden ? "text" : "password";
+  const masked = "masked" in input.dataset;
+  const hidden = masked ? input.classList.contains("is-masked") : input.type === "password";
+  if (masked) input.classList.toggle("is-masked", !hidden);
+  else input.type = hidden ? "text" : "password";
   button.textContent = hidden ? "Hide" : "Show";
   input.focus();
+});
+
+/* Says while somebody pastes whether it is the right thing. The server checks again. */
+const CHECKS: Record<string, (value: string) => string> = {
+  "app-secret": (value) =>
+    value.length !== 32
+      ? `This is ${value.length} ${value.length === 1 ? "character" : "characters"}. The App secret has 32.`
+      : /^[0-9a-f]+$/i.test(value)
+        ? ""
+        : "The App secret has only numbers and the letters a to f.",
+  "login-url": (value) =>
+    !/^https:\/\/([a-z]+\.)?(facebook|instagram)\.com\//.test(value)
+      ? "This is not the Login URL. Use the Copy button on Meta."
+      : /[?&]client_id=\d/.test(value)
+        ? ""
+        : "Part of the address is missing. Use the Copy button on Meta.",
+};
+document.addEventListener("input", (event) => {
+  const input = event.target as HTMLInputElement;
+  const check = CHECKS[input.dataset.check ?? ""];
+  const says = document.getElementById(input.getAttribute("aria-describedby") ?? "");
+  if (!check || !says) return;
+  const value = input.value.trim();
+  const wrong = value ? check(value) : "";
+  says.textContent = value ? wrong || "Looks right" : "";
+  says.classList.toggle("is-bad", Boolean(wrong));
 });
 
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];

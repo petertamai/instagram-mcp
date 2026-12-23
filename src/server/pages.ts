@@ -1,6 +1,7 @@
 // instagram-mcp/src/server/pages.ts
 // Every screen a person can see, except the post page's behaviour (src/web/compose.client.ts).
 import { assetUrl } from "./assets";
+import { DRAWINGS } from "./drawings";
 import { CONTACT_EMAIL, igConfigured, LEGAL_UPDATED, MAX_SCHEDULE_DAYS, OPERATOR_NAME, PASSWORD_MIN, PUBLIC_URL, RESOURCE_URL, SERVICE_NAME } from "./config";
 import { escapeHtml, SECURITY_HEADERS } from "./http";
 import type { IgAccount } from "./instagram";
@@ -110,7 +111,7 @@ export function connectPage(options: {
 <p class="igmcp-lead"><strong>${app}</strong> will be able to:</p>
 <ul class="igmcp-can">
 <li>${ICONS.look}<span>See your posts and how they perform</span></li>
-<li>${ICONS.talk}<span>Read and answer comments</span></li>
+<li>${ICONS.talk}<span>Read and answer comments and private messages</span></li>
 <li>${ICONS.post}<span>Publish the posts you ask for</span></li>
 </ul>
 <a class="igmcp-btn" href="${escapeHtml(options.target)}">Continue</a>
@@ -119,14 +120,30 @@ ${help}`),
   });
 }
 
-export function accountPickerPage(pick: string, accounts: IgAccount[]): Response {
-  const buttons = accounts
-    .map((account) => {
-      const query = new URLSearchParams({ pick, account: account.id });
-      return `<a class="igmcp-btn igmcp-btn--plain" href="/auth/instagram/select?${escapeHtml(query.toString())}">@${escapeHtml(account.username ?? account.id)}</a>`;
-    })
+export function accountPickerPage(pick: string, accounts: IgAccount[], error?: string): Response {
+  const rows = accounts
+    .map((account) => `<label class="igmcp-account"><input type="checkbox" name="account" value="${escapeHtml(account.id)}"${error ? "" : " checked"}><span>@${escapeHtml(account.username ?? account.id)}</span></label>`)
     .join("");
-  return layout({ title: "Which account?", body: stage(`<h1>Which account do you want to use?</h1>${buttons}`) });
+  return layout({
+    title: "Which accounts?",
+    status: error ? 400 : 200,
+    form: true,
+    body: stage(`<h1>Which accounts may Claude use?</h1>
+<p class="igmcp-lead">Leave out the ones you do not need. Claude says which account it means before it posts.</p>
+<form method="post" action="/auth/instagram/select"><input type="hidden" name="pick" value="${escapeHtml(pick)}">
+<div class="igmcp-accounts">${rows}</div>
+${problem(error)}
+<button class="igmcp-btn" type="submit">Continue</button></form>`),
+  });
+}
+
+/** Goes on to another site after a form. A plain redirect would be stopped by the form-action rule of our own pages. */
+export function goOnPage(target: string): Response {
+  return layout({
+    title: "Connected",
+    headers: { refresh: `0; url=${target}` },
+    body: stage(`<h1>One moment</h1><p class="igmcp-lead">You are going back to your app.</p><a class="igmcp-btn" href="${escapeHtml(target)}">Go on now</a>`),
+  });
 }
 
 /* Home */
@@ -194,6 +211,17 @@ const passwordField = (name: string, hint: string, extra: string): string =>
   `<label class="igmcp-label" for="password">${hint}</label>
 <div class="igmcp-secret"><input class="igmcp-input" id="password" name="${name}" type="password" required maxlength="200" autofocus ${extra}><button type="button" data-show="password">Show</button></div>`;
 const problem = (error?: string): string => `<p class="igmcp-wrong" role="alert">${error ? escapeHtml(error) : "&nbsp;"}</p>`;
+const hidden = (name: string, value: string): string => (value ? `<input type="hidden" name="${name}" value="${escapeHtml(value)}">` : "");
+// Browsers fill saved passwords into real password boxes, so these are text boxes that only look hidden.
+const maskedField = (id: string, name: string, extra = ""): string =>
+  `<div class="igmcp-secret"><input class="igmcp-input is-masked" id="${id}" name="${name}" type="text" required maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" data-masked data-1p-ignore data-lpignore="true" data-bwignore ${extra}><button type="button" data-show="${id}">Show</button></div>`;
+
+const KEY_PLACE = `<ol class="igmcp-list">
+<li>${outside("https://railway.com/dashboard", "Log in to Railway")}, open this project and click the connector.</li>
+<li>Open Variables and copy the value of SETUP_KEY.</li>
+<li>Paste it here.</li></ol>`;
+const keyForm = (extra: string, button: string, error?: string): string =>
+  `<form method="get" action="/setup">${extra}<label class="igmcp-label" for="setup-key">Setup key</label>${maskedField("setup-key", "key")}${problem(error)}<button class="igmcp-btn" type="submit">${button}</button></form>`;
 
 export function loginPage(options: { next: string; error?: string; status?: number }): Response {
   return layout({
@@ -204,20 +232,30 @@ export function loginPage(options: { next: string; error?: string; status?: numb
     body: stage(`<h1>Type your password</h1>
 <p class="igmcp-lead">Only once in this browser. It is remembered for a year.</p>
 <form method="post" action="/login">
-<input type="hidden" name="next" value="${escapeHtml(options.next)}">
+${hidden("next", options.next)}
 ${passwordField("password", "Password", 'autocomplete="current-password"')}
 ${problem(options.error)}
 <button class="igmcp-btn" type="submit">Continue</button>
 </form>
-<details class="igmcp-help"><summary>I forgot it</summary><ol>
-<li>Log in to Railway, open this project and click the connector.</li>
-<li>Open Variables and copy the value of SETUP_KEY.</li>
-<li>Open this address with that value at the end, and choose a new password.${copy(`${PUBLIC_URL}/setup?password=new&key=`)}</li>
-</ol></details>`),
+<details class="igmcp-help"><summary>I forgot it</summary>${KEY_PLACE}${keyForm(hidden("password", "new"), "Choose a new password")}</details>`),
   });
 }
 
-export function passwordPage(options: { key: string; first: boolean; error?: string }): Response {
+/** For somebody who cannot show yet that this connector is theirs. */
+export function keyPage(options: { loginUrl: string; newPassword: boolean; wrong: boolean }): Response {
+  return layout({
+    title: "Is this connector yours?",
+    status: 403,
+    scripts: ["site.js"],
+    form: true,
+    body: stage(`<h1>Is this connector yours?</h1>
+<p class="igmcp-lead">Show it with the setup key, so nobody else can take it.</p>
+${KEY_PLACE}
+${keyForm(hidden("login_url", options.loginUrl) + hidden("password", options.newPassword ? "new" : ""), "Continue", options.wrong ? "That is not the setup key. Copy the whole value." : undefined)}`),
+  });
+}
+
+export function passwordPage(options: { key: string; loginUrl: string; first: boolean; error?: string }): Response {
   return layout({
     title: options.first ? "Choose a password" : "Change your password",
     status: options.error ? 400 : 200,
@@ -226,7 +264,7 @@ export function passwordPage(options: { key: string; first: boolean; error?: str
     body: stage(`<h1>${options.first ? "Choose a password" : "Change your password"}</h1>
 <p class="igmcp-lead">${options.first ? "It keeps this connector yours. Nobody can post or change anything without it." : "Every other browser will ask for the new one."}</p>
 <form method="post" action="/setup">
-<input type="hidden" name="key" value="${escapeHtml(options.key)}">
+${hidden("key", options.key)}${hidden("login_url", options.loginUrl)}
 ${passwordField("new_password", `At least ${PASSWORD_MIN} characters`, `minlength="${PASSWORD_MIN}" autocomplete="new-password"`)}
 ${problem(options.error)}
 <button class="igmcp-btn" type="submit">Save and continue</button>
@@ -235,57 +273,96 @@ ${problem(options.error)}
   });
 }
 
-/* Setup, for whoever runs the connector */
+/* Setup, for whoever runs the connector: one step per screen */
 
-export function setupPage(options: { key: string; redirectUri: string; ready: boolean; error?: string; saved?: boolean }): Response {
-  const { key, redirectUri, ready, error, saved } = options;
-  const note = error
-    ? `<p class="igmcp-note" role="alert">${escapeHtml(error)}</p>`
-    : saved
-      ? `<div class="igmcp-note igmcp-note--good" role="status">Saved. Your connector is ready.</div>
-<p>Add this address in Claude, then press Connect:</p>${copy(RESOURCE_URL)}${
-          key ? `<p>Keep this private link somewhere safe. It lets you in if you ever forget your password:</p>${copy(`${PUBLIC_URL}/setup?key=${encodeURIComponent(key)}`)}` : ""
-        }`
-      : ready
-        ? `<p class="igmcp-note igmcp-note--good">Everything is set up. You only need this page to change something.</p>`
-        : "";
+export interface SetupStep {
+  title: string;
+  html: string;
+  /** The step has its own form and button. */
+  form?: boolean;
+}
+
+// The line under a box says what is wrong with it, from the server or while typing. It is always there, so nothing jumps.
+const verdict = (id: string, error?: string): string =>
+  `<p class="igmcp-verdict${error ? " is-bad" : ""}" id="${id}" role="status">${error ? escapeHtml(error) : "&nbsp;"}</p>`;
+
+export function loginUrlStep(options: { key: string; loginUrl: string; error?: string }): SetupStep {
+  return {
+    title: "Copy the Login URL",
+    form: true,
+    html: `<p>It is on the same Meta page, under Login URL. Press Copy there and paste it here:</p>
+<form method="get" action="/setup">${hidden("step", "app-secret")}${hidden("key", options.key)}
+<label class="igmcp-label" for="login-url">Login URL</label>
+<input class="igmcp-input" id="login-url" name="login_url" type="text" required maxlength="2000" autocomplete="off" spellcheck="false" value="${escapeHtml(options.loginUrl)}" data-check="login-url" aria-describedby="login-url-says">
+${verdict("login-url-says", options.error)}
+<button class="igmcp-btn" type="submit">Next</button></form>
+${DRAWINGS.loginUrl}`,
+  };
+}
+
+export function appSecretStep(options: {
+  key: string;
+  loginUrl: string;
+  app: { appId: string; instagram: boolean };
+  contactEmail?: string;
+  error?: string;
+}): SetupStep {
+  // The ID in an Instagram Login URL is not the ID of the Meta app, so there is no address to build from it.
+  const where = options.app.instagram
+    ? "<p>On Meta, open API setup with Instagram login. The <strong>Instagram app secret</strong> is at the top. Press Show, then copy it.</p>"
+    : `<p><a class="igmcp-go-link" href="https://developers.facebook.com/apps/${options.app.appId}/settings/basic/" target="_blank" rel="noopener noreferrer">Open the page with the App secret</a></p>
+<p>Press Show next to App secret. Meta may ask for your Facebook password. Then copy it.</p>`;
+  return {
+    title: "Copy the App secret",
+    form: true,
+    html: `<p>A long code Meta made for your app. Copy it from Meta and paste it here. <strong>Never send it in a chat.</strong></p>
+${where}
+<form method="post" action="/setup" autocomplete="off">${hidden("key", options.key)}${hidden("login_url", options.loginUrl)}
+<label class="igmcp-label" for="app-secret">App secret</label>
+${maskedField("app-secret", "app_secret", 'data-check="app-secret" aria-describedby="app-secret-says"')}
+${verdict("app-secret-says", options.error)}
+<label class="igmcp-label" for="contact-email">Your email, if you want to</label>
+<p class="igmcp-small">It is shown on your public Privacy and Terms pages.</p>
+<input class="igmcp-input" id="contact-email" name="contact_email" type="email" maxlength="200" value="${escapeHtml(options.contactEmail ?? CONTACT_EMAIL)}">
+<button class="igmcp-btn" type="submit">Save</button></form>
+${options.app.instagram ? "" : DRAWINGS.appSecret}
+<p class="igmcp-small">It is stored encrypted and never shown again.</p>`,
+  };
+}
+
+export const connectStep = (): SetupStep => ({
+  title: "Connect it to Claude",
+  html: `<p>Copy this address:</p>${copy(RESOURCE_URL)}
+<p><a class="igmcp-go-link" href="https://claude.ai/plugins" target="_blank" rel="noopener noreferrer">Open Plugins in Claude</a></p>
+${DRAWINGS.addConnector}
+<p>Then press Connect and log in. Tick your Instagram when Meta shows the list. If it also offers ad accounts, leave them empty.</p>`,
+});
+
+export function setupPage(options: SetupStep & {
+  key: string;
+  number: number;
+  total: number;
+  back?: string;
+  next?: string;
+  good?: string;
+  status: number;
+}): Response {
+  const { title, html, key, number, total, back, next, good, status } = options;
+  const changePassword = `/setup?${new URLSearchParams({ password: "new", ...(key ? { key } : {}) })}`;
   return layout({
-    title: "Setup",
-    status: error ? 400 : 200,
+    title: `Setup: ${title}`,
+    status,
     scripts: ["site.js"],
     form: true,
-    body: `<main class="igmcp-doc">
-<h1>Set up your connector</h1>
-<p class="igmcp-lead">You do this once, and it is free. It is easiest on a computer.</p>
-<p><a class="igmcp-go-link" href="/guide">Show me every step with pictures</a></p>
-${note}
-<ol class="igmcp-steps">
-<li><h2>Make an app on Meta</h2><p>${outside("https://developers.facebook.com/apps", "Open Meta for Developers")} and press Create App. Give it a name and press Next. Press "Content management" on the left, tick "Manage messaging &amp; content on Instagram", press Next and pick your business portfolio.</p></li>
-<li><h2>Open the login settings</h2><p>In your new app, go to Use cases, then Customize, then "API setup with Unified login" in the list on the left. Create a configuration, then press Preview, Edit permissions, and add instagram_manage_insights.</p><p>If your app has "API setup with Instagram login" instead, use that. With it, Claude sees all your comments; the Unified login can miss some.</p></li>
-<li><h2>Paste this address into "Register a new redirect URL"</h2><p>It is further down the same page. For Instagram login it is under Business login settings, OAuth redirect URIs. Press Save there.</p>${copy(redirectUri)}</li>
-<li><h2>Bring two things back here</h2>
-<form method="post" action="/setup" autocomplete="off">
-<input type="hidden" name="key" value="${escapeHtml(key)}">
-<label class="igmcp-label" for="login-url">Login URL</label>
-<p class="igmcp-small">Same page on Meta, under Login URL. It starts with https://www.facebook.com/dialog/oauth, or for Instagram login with https://www.instagram.com/oauth/authorize</p>
-<input class="igmcp-input" id="login-url" name="login_url" type="text" required maxlength="2000">
-<label class="igmcp-label" for="app-secret">App secret</label>
-<p class="igmcp-small">On Meta: App settings, then Basic, then Show. For Instagram login, take the Instagram app secret from the top of its setup page instead.</p>
-<input class="igmcp-input" id="app-secret" name="app_secret" type="password" required maxlength="200">
-<label class="igmcp-label" for="contact-email">Your email</label>
-<p class="igmcp-small">Shown on your Privacy and Terms pages. Meta wants to see one.</p>
-<input class="igmcp-input" id="contact-email" name="contact_email" type="email" maxlength="200" value="${escapeHtml(CONTACT_EMAIL)}">
-<p class="igmcp-small">&nbsp;</p>
-<button class="igmcp-btn" type="submit">Save</button>
-</form></li>
-<li><h2>Publish the app on Meta</h2><p>In the menu on the left press App settings, then Basic. Paste these three addresses there:</p>
-<p class="igmcp-label">Privacy policy</p>${copy(`${PUBLIC_URL}/privacy`)}
-<p class="igmcp-label">Terms of service</p>${copy(`${PUBLIC_URL}/terms`)}
-<p class="igmcp-label">User data deletion (first change the list to "Data deletion callback URL")</p>${copy(`${PUBLIC_URL}/meta/data-deletion`)}
-<p>Press Save changes at the bottom. Then press Publish in the menu on the left, and Publish again.</p>
-<p>Until Meta has reviewed the app, only people with a role on it can log in.</p></li>
-</ol>
-<p class="igmcp-small">The app secret is stored encrypted and never shown again. <a href="/setup?${escapeHtml(new URLSearchParams({ password: "new", ...(key ? { key } : {}) }).toString())}">Change your password</a></p>
+    body: `<main class="igmcp-doc igmcp-setup">
+<p class="igmcp-setup__count">Step ${number} of ${total}</p>
+<div class="igmcp-stepbar" aria-hidden="true">${Array.from({ length: total }, (_, index) => `<i${index < number ? ' class="is-on"' : ""}></i>`).join("")}</div>
+<h1>${title}</h1>
+${good ? `<p class="igmcp-note igmcp-note--good" role="status">${good}</p>` : ""}
+${html}
+${next ? `<a class="igmcp-btn" href="${escapeHtml(next)}">Done, next step</a>` : ""}
+${back ? `<a class="igmcp-btn igmcp-btn--plain" href="${escapeHtml(back)}">Back</a>` : ""}
+<p class="igmcp-small">Is Claude doing this for you in Chrome? Then it tells you in the chat which of these steps are yours. <a href="${escapeHtml(changePassword)}">Change your password</a></p>
 </main>`,
   });
 }

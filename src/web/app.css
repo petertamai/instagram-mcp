@@ -5,7 +5,7 @@
 :root {
   color-scheme: light dark;
   --paper: #ffffff; --field: #f1f2f5; --line: #d8dbe1; --ink: #17181c; --quiet: #4a4f59; --sheet: #ffffff;
-  --sun: #ffd21f; --sun-press: #f2c200; --on-sun: #17181c; --bad: #a01c15; --good: #10713a;
+  --sun: #ffd21f; --sun-press: #f2c200; --on-sun: #17181c; --bad: #a01c15; --good: #0d5f30;
   --font: "Nunito", ui-rounded, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -74,6 +74,30 @@ a { color: inherit; text-underline-offset: 0.2em; }
 /* Its line is always there, so the button does not jump when something is wrong. */
 .igmcp-wrong { min-height: 1.5em; margin: 0.5rem 0 1rem; font-weight: 800; color: var(--bad); }
 .igmcp-stage .igmcp-label { margin-top: 0; }
+.igmcp-input.is-masked { -webkit-text-security: disc; }
+.igmcp-accounts { display: grid; gap: 0.5rem; }
+.igmcp-account { display: flex; align-items: center; gap: 0.875rem; min-height: 4rem; padding: 0.75rem 1.125rem; border-radius: 1.25rem; background: var(--field); font-size: 1.1875rem; font-weight: 800; cursor: pointer; overflow-wrap: anywhere; }
+.igmcp-account:hover { background: var(--line); }
+.igmcp-account input { flex: none; width: 1.75rem; height: 1.75rem; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.igmcp-list { margin: 0; padding-left: 1.375rem; display: grid; gap: 0.625rem; }
+.igmcp-help form { margin-top: 1rem; }
+/* Setup: one step per screen */
+.igmcp-setup > * + * { margin-top: 0.875rem; }
+.igmcp-setup__count { font-weight: 800; }
+.igmcp-stepbar { display: flex; gap: 0.25rem; }
+.igmcp-stepbar i { flex: 1; height: 0.625rem; border-radius: 99px; background: var(--line); }
+.igmcp-stepbar i.is-on { background: var(--sun); }
+.igmcp-setup > .igmcp-stepbar { margin-top: 0.375rem; }
+/* Yellow is only for the button that goes on. */
+.igmcp-setup .igmcp-go-link { background: var(--ink); color: var(--paper); }
+.igmcp-setup .igmcp-go-link:hover { text-decoration: underline; }
+.igmcp-setup .igmcp-small + .igmcp-input { margin-top: 0.5rem; }
+.igmcp-setup h1 { font-size: clamp(1.875rem, 6vw, 2.5rem); margin-top: 1.5rem; }
+.igmcp-setup form .igmcp-btn { margin-top: 1.5rem; }
+/* Two lines are always kept free, so the button stays where it is when the text changes. */
+.igmcp-verdict { min-height: 3em; margin: 0.5rem 0 0; font-weight: 800; color: var(--good); }
+.igmcp-verdict.is-bad { color: var(--bad); }
+@media (max-width: 23.4rem) { .igmcp-verdict { min-height: 4.5em; } }
 .igmcp-note { border-radius: 1rem; padding: 1rem 1.25rem; font-weight: 700; margin: 1.25rem 0; border: 2px solid var(--bad); color: var(--bad); }
 .igmcp-note--good { border-color: var(--good); color: var(--good); }
 

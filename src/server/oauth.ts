@@ -5,7 +5,7 @@ import { sha256Hex, sha256Base64Url, randomToken, safeEqual, encryptSecret, decr
 import { sql, purgeExpired } from "./db";
 import { json, redirect, readCookie, readBody } from "./http";
 import { InstagramError, type Api, graph, exchangeCodeForToken, exchangeUnifiedCode, type IgAccount, listAssignedAccounts } from "./instagram";
-import { accountPickerPage, connectPage, messagePage } from "./pages";
+import { accountPickerPage, connectPage, goOnPage, messagePage } from "./pages";
 
 export const oauthError = (error: string, description: string, status = 400) =>
   json({ error, error_description: description }, status);
@@ -128,8 +128,9 @@ export async function handleAuthorize(url: URL): Promise<Response> {
   if (!igConfigured()) {
     return messagePage(
       "Almost ready",
-      "Whoever runs this connector still has to finish the setup. If that is you, open your private setup link.",
+      "Whoever runs this connector still has to finish the setup. If that is you, carry on here.",
       503,
+      { href: "/setup", label: "Finish the setup" },
     );
   }
 
@@ -186,8 +187,19 @@ export interface LoginResult {
 export const backToClient = (request: PendingRequest, params: Record<string, string | null>): Response =>
   redirect(withQuery(request.redirect_uri, { ...params, state: request.client_state }));
 
-/** Stores the Instagram connection and sends the person back to the AI app with a one-time code. */
-export async function completeLogin(request: PendingRequest, login: LoginResult): Promise<Response> {
+/** Stores the Instagram accounts of this connection and returns the address in the AI app to go back to, with a one-time code. */
+export async function completeLogin(request: PendingRequest, logins: LoginResult[]): Promise<string> {
+  for (const login of logins) await saveLogin(login);
+  const ids = logins.map((login) => login.igUserId);
+  const authCode = randomToken(32);
+  await sql`
+    insert into oauth_codes (code_hash, client_id, redirect_uri, code_challenge, ig_user_id, account_ids, scope, resource, expires_at)
+    values (${sha256Hex(authCode)}, ${request.client_id}, ${request.redirect_uri}, ${request.code_challenge},
+            ${ids[0]!}, ${JSON.stringify(ids)}, ${request.scope}, ${request.resource}, ${new Date(Date.now() + AUTH_CODE_TTL_S * 1000)})`;
+  return withQuery(request.redirect_uri, { code: authCode, state: request.client_state });
+}
+
+async function saveLogin(login: LoginResult): Promise<void> {
   await sql`
     insert into ig_users (ig_user_id, app_scoped_id, username, account_type, login_mode, token_enc, token_expires_at, token_refreshed_at, scopes)
     values (${login.igUserId}, ${login.appScopedId}, ${login.username}, ${login.accountType}, ${login.mode},
@@ -196,13 +208,7 @@ export async function completeLogin(request: PendingRequest, login: LoginResult)
       app_scoped_id = excluded.app_scoped_id, username = excluded.username, account_type = excluded.account_type,
       login_mode = excluded.login_mode, token_enc = excluded.token_enc, token_expires_at = excluded.token_expires_at,
       token_refreshed_at = now(), scopes = excluded.scopes, updated_at = now()`;
-  const authCode = randomToken(32);
-  await sql`
-    insert into oauth_codes (code_hash, client_id, redirect_uri, code_challenge, ig_user_id, scope, resource, expires_at)
-    values (${sha256Hex(authCode)}, ${request.client_id}, ${request.redirect_uri}, ${request.code_challenge},
-            ${login.igUserId}, ${request.scope}, ${request.resource}, ${new Date(Date.now() + AUTH_CODE_TTL_S * 1000)})`;
   log("info", "ig_login_ok", { ig_user_id: login.igUserId, username: login.username, mode: login.mode });
-  return backToClient(request, { code: authCode });
 }
 
 export async function handleInstagramCallback(req: Request, url: URL): Promise<Response> {
@@ -241,16 +247,11 @@ export async function handleInstagramCallback(req: Request, url: URL): Promise<R
       const scopes = `login configuration ${IG_CONFIG_ID}`;
       if (accounts.length === 1) {
         const account = accounts[0]!;
-        return completeLogin(request, {
-          igUserId: account.id,
-          username: account.username,
-          accountType: null,
-          appScopedId,
-          token,
-          expiresAt,
-          scopes,
-          mode: "unified",
-        });
+        return redirect(
+          await completeLogin(request, [
+            { igUserId: account.id, username: account.username, accountType: null, appScopedId, token, expiresAt, scopes, mode: "unified" },
+          ]),
+        );
       }
       const pick = randomToken(32);
       const pending: PendingRequest = {
@@ -272,16 +273,20 @@ export async function handleInstagramCallback(req: Request, url: URL): Promise<R
     const me = await graph({ token, mode: "instagram" }, "GET", "me", { fields: "id,user_id,username,account_type" });
     const igUserId = String(me?.user_id ?? "");
     if (!igUserId) throw new InstagramError("Instagram did not return the account ID");
-    return completeLogin(request, {
-      igUserId,
-      username: me.username ?? null,
-      accountType: me.account_type ?? null,
-      appScopedId: me.id ? String(me.id) : null,
-      token,
-      expiresAt,
-      scopes,
-      mode: "instagram",
-    });
+    return redirect(
+      await completeLogin(request, [
+        {
+          igUserId,
+          username: me.username ?? null,
+          accountType: me.account_type ?? null,
+          appScopedId: me.id ? String(me.id) : null,
+          token,
+          expiresAt,
+          scopes,
+          mode: "instagram",
+        },
+      ]),
+    );
   } catch (err) {
     log("error", "ig_login_failed", {
       mode: loginMode(),
@@ -292,46 +297,61 @@ export async function handleInstagramCallback(req: Request, url: URL): Promise<R
   }
 }
 
-/** Unified login with several shared accounts: the person picked one on the chooser page. */
-export async function handleAccountSelect(url: URL): Promise<Response> {
-  const pick = url.searchParams.get("pick") ?? "";
-  const accountId = url.searchParams.get("account") ?? "";
+/** Unified login with several shared accounts: the person ticked the ones this connection may use. */
+export async function handleAccountSelect(req: Request): Promise<Response> {
+  const tooLate = (): Response => messagePage("That took a little too long", "Go back to Claude and click Connect again.");
+  if (req.method !== "POST") return tooLate();
+  const form = new URLSearchParams(await readBody(req));
+  const pick = form.get("pick") ?? "";
+  const waiting = (await sql`
+    select accounts from pending_logins where pick_hash = ${sha256Hex(pick)} and expires_at > now()`) as Array<{ accounts: string }>;
+  if (!waiting[0]) return tooLate();
+  const shared = JSON.parse(waiting[0].accounts) as IgAccount[];
+  const ticked = new Set(form.getAll("account"));
+  const accounts = shared.filter((account) => ticked.has(account.id));
+  if (!accounts.length) return accountPickerPage(pick, shared, "Tick at least one account.");
+
+  // Taking the row is what makes the choice count once.
   const rows = (await sql`
     delete from pending_logins where pick_hash = ${sha256Hex(pick)} and expires_at > now() returning *`) as any[];
   const pending = rows[0];
-  if (!pending) {
-    return messagePage("That took a little too long", "Go back to Claude and click Connect again.");
-  }
+  if (!pending) return tooLate();
   const request = JSON.parse(pending.request) as PendingRequest;
-  const account = (JSON.parse(pending.accounts) as IgAccount[]).find((candidate) => candidate.id === accountId);
-  if (!account) {
-    return backToClient(request, { error: "access_denied", error_description: "That Instagram account was not shared" });
-  }
   try {
-    return await completeLogin(request, {
-      igUserId: account.id,
-      username: account.username,
-      accountType: null,
-      appScopedId: pending.app_scoped_id ?? null,
-      token: decryptSecret(pending.token_enc),
-      expiresAt: new Date(pending.token_expires_at),
-      scopes: `login configuration ${IG_CONFIG_ID}`,
-      mode: "unified",
-    });
+    const target = await completeLogin(
+      request,
+      accounts.map((account) => ({
+        igUserId: account.id,
+        username: account.username,
+        accountType: null,
+        appScopedId: pending.app_scoped_id ?? null,
+        token: decryptSecret(pending.token_enc),
+        expiresAt: new Date(pending.token_expires_at),
+        scopes: `login configuration ${IG_CONFIG_ID}`,
+        mode: "unified",
+      })),
+    );
+    return goOnPage(target);
   } catch (err) {
     log("error", "ig_login_failed", { mode: "unified", message: errorMessage(err) });
-    return backToClient(request, { error: "server_error", error_description: "Instagram sign-in failed. Please try again." });
+    return goOnPage(withQuery(request.redirect_uri, { error: "server_error", error_description: "Instagram sign-in failed. Please try again.", state: request.client_state }));
   }
 }
 
-export async function issueTokens(clientId: string, igUserId: string, scope: string): Promise<Response> {
+/** The accounts of a stored code or token, the first one first. */
+const accountIdsOf = (record: { ig_user_id: string; account_ids: string | null }): string[] =>
+  record.account_ids ? (JSON.parse(record.account_ids) as string[]) : [record.ig_user_id];
+
+export async function issueTokens(clientId: string, accountIds: string[], scope: string): Promise<Response> {
   const accessToken = `igmcp_at_${randomToken(32)}`;
   const refreshToken = `igmcp_rt_${randomToken(32)}`;
   const now = Date.now();
+  const first = accountIds[0]!;
+  const all = JSON.stringify(accountIds);
   await sql`
-    insert into oauth_tokens (token_hash, kind, client_id, ig_user_id, scope, expires_at) values
-      (${sha256Hex(accessToken)}, 'access', ${clientId}, ${igUserId}, ${scope}, ${new Date(now + ACCESS_TOKEN_TTL_S * 1000)}),
-      (${sha256Hex(refreshToken)}, 'refresh', ${clientId}, ${igUserId}, ${scope}, ${new Date(now + REFRESH_TOKEN_TTL_S * 1000)})`;
+    insert into oauth_tokens (token_hash, kind, client_id, ig_user_id, account_ids, scope, expires_at) values
+      (${sha256Hex(accessToken)}, 'access', ${clientId}, ${first}, ${all}, ${scope}, ${new Date(now + ACCESS_TOKEN_TTL_S * 1000)}),
+      (${sha256Hex(refreshToken)}, 'refresh', ${clientId}, ${first}, ${all}, ${scope}, ${new Date(now + REFRESH_TOKEN_TTL_S * 1000)})`;
   void purgeExpired();
   return json({
     access_token: accessToken,
@@ -363,7 +383,7 @@ export async function handleToken(req: Request): Promise<Response> {
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !safeEqual(sha256Base64Url(verifier), record.code_challenge)) {
       return oauthError("invalid_grant", "PKCE verification failed");
     }
-    return issueTokens(clientId, record.ig_user_id, record.scope);
+    return issueTokens(clientId, accountIdsOf(record), record.scope);
   }
 
   if (grant === "refresh_token") {
@@ -374,9 +394,11 @@ export async function handleToken(req: Request): Promise<Response> {
     const record = rows[0];
     if (!record) return oauthError("invalid_grant", "The refresh token is invalid or has expired");
     if (record.client_id !== clientId) return oauthError("invalid_grant", "The refresh token was issued to another client");
-    const users = (await sql`select 1 from ig_users where ig_user_id = ${record.ig_user_id}`) as unknown[];
-    if (!users.length) return oauthError("invalid_grant", "The Instagram account is no longer connected");
-    return issueTokens(clientId, record.ig_user_id, record.scope);
+    const wanted = JSON.stringify(accountIdsOf(record));
+    const users = (await sql`select ig_user_id from ig_users where ${wanted}::text::jsonb @> to_jsonb(ig_user_id)`) as Array<{ ig_user_id: string }>;
+    const connected = accountIdsOf(record).filter((id) => users.some((user) => user.ig_user_id === id));
+    if (!connected.length) return oauthError("invalid_grant", "The Instagram account is no longer connected");
+    return issueTokens(clientId, connected, record.scope);
   }
 
   return oauthError("unsupported_grant_type", "Use authorization_code or refresh_token");

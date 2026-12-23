@@ -9,6 +9,7 @@ export const PUBLIC_URL = (
 ).replace(/\/+$/, "");
 export const DATABASE_URL = env("DATABASE_URL");
 export const TOKEN_ENCRYPTION_KEY = env("TOKEN_ENCRYPTION_KEY");
+export const KEY_MIN = 32;
 export const SERVICE_NAME = env("SERVICE_NAME", "Instagram MCP");
 // Shown on the Terms and Privacy pages. Both are optional: whoever hosts this connector sets them.
 // The contact email and the Meta app details below can also be saved on the /setup page; saved values win.
@@ -20,7 +21,8 @@ export let IG_APP_ID = env("INSTAGRAM_APP_ID") || env("META_APP_ID");
 export let IG_APP_SECRET = env("INSTAGRAM_APP_SECRET") || env("META_APP_SECRET");
 // Set for Meta apps that use "API setup with Unified login"; leave empty for older "Instagram login" apps.
 export let IG_CONFIG_ID = env("INSTAGRAM_CONFIG_ID");
-// Protects the /setup page. Whoever deploys the connector generates it and opens /setup?key=<value>.
+// Claims a new install and lets the owner back in. Whoever deploys the connector generates it and opens /setup?key=<value>.
+// While it is empty, the first visitor of a new install may choose the password.
 export const SETUP_KEY = env("SETUP_KEY");
 // Set by the owner on the first setup screen and stored only as a hash. Empty means nobody has chosen one yet.
 export let PASSWORD_HASH = "";
